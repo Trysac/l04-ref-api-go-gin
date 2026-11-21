@@ -1,0 +1,227 @@
+"""Aggregate devlog/*.jsonl into docs/development-report.md with SVG charts (protocol §4.3).
+
+Run with `make report`. Pure standard library; charts are written to docs/img/devlog-*.svg.
+The narrative section "What worked and what we would improve" is read from
+devlog/process-notes.md so it survives regeneration.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import statistics
+from collections import Counter, defaultdict
+from html import escape
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+DEVLOG = ROOT / "devlog"
+OUT = ROOT / "docs" / "development-report.md"
+IMG = ROOT / "docs" / "img"
+PALETTE = ["#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#4b5563"]
+
+Row = dict[str, Any]
+
+
+def read(name: str) -> list[Row]:
+    path = DEVLOG / name
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def bar_svg(title: str, data: dict[str, float], unit: str = "") -> str:
+    """Horizontal bar chart; colors work on light and dark backgrounds."""
+    width, bar_h, gap, label_w = 640, 22, 8, 190
+    height = 40 + len(data) * (bar_h + gap)
+    top = max(data.values(), default=1) or 1
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">',
+        f"<title>{escape(title)}</title>",
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="10" y="22" font-family="sans-serif" font-size="15" font-weight="bold" '
+        f'fill="#111827">{escape(title)}</text>',
+    ]
+    for i, (label, value) in enumerate(data.items()):
+        y = 36 + i * (bar_h + gap)
+        w = max(2, int((width - label_w - 90) * value / top))
+        color = PALETTE[i % len(PALETTE)]
+        shown = f"{value:g}{unit}"
+        parts += [
+            f'<text x="10" y="{y + 16}" font-family="sans-serif" font-size="12" '
+            f'fill="#111827">{escape(label)}</text>',
+            f'<rect x="{label_w}" y="{y}" width="{w}" height="{bar_h}" fill="{color}" rx="3"/>',
+            f'<text x="{label_w + w + 6}" y="{y + 16}" font-family="sans-serif" font-size="12" '
+            f'fill="#111827">{escape(shown)}</text>',
+        ]
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def needs_miguel() -> tuple[int, int]:
+    open_rows = closed = 0
+    for path in (ROOT / "odd" / "tasks").glob("*.md"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 6 and re.match(r"^[A-Z]+\d+[a-z]?$", cells[0]):
+                if cells[4].startswith("needs-miguel"):
+                    open_rows += 1
+                elif cells[3] == "user" and cells[4].startswith("done"):
+                    closed += 1
+    return open_rows, closed
+
+
+def build() -> str:
+    sessions, errors, phases, ci = (
+        read(n) for n in ("sessions.jsonl", "errors.jsonl", "phases.jsonl", "ci.jsonl")
+    )
+    IMG.mkdir(parents=True, exist_ok=True)
+    minutes = sum(s.get("minutes", 0) for s in sessions)
+    tokens: Counter[str] = Counter()
+    measured = [s for s in sessions if s.get("token_source") == "ccusage"]
+    for s in measured:
+        tokens.update({k: v for k, v in s.get("tokens", {}).items() if isinstance(v, int)})
+    cost = sum(s.get("cost_usd", 0) or 0 for s in measured)
+    by_cat = Counter(e["category"] for e in errors)
+    by_det = Counter(e["detected_by"] for e in errors)
+    fix_minutes = [e["minutes_to_fix"] for e in errors if e.get("minutes_to_fix") is not None]
+    recurrences = sum(1 for e in errors if e.get("recurrence_of"))
+    ci_runs = [c for c in ci if c.get("target") == "ci"]
+    first_by_sha: dict[str, Row] = {}
+    for c in ci_runs:
+        first_by_sha.setdefault(c["sha"], c)
+    first_green = sum(1 for c in first_by_sha.values() if c["conclusion"] == "success")
+    adrs = sorted((ROOT / "docs" / "adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
+    nm_open, nm_closed = needs_miguel()
+
+    def svg(name: str, content: str) -> None:
+        (IMG / name).write_text(content, encoding="utf-8", newline="\n")
+
+    svg("devlog-errors-by-category.svg", bar_svg("Errors by category", dict(by_cat.most_common())))
+    per_phase: dict[str, float] = defaultdict(float)
+    for s in sessions:
+        per_phase[s.get("phase", "?")] += s.get("minutes", 0) / 60
+    svg(
+        "devlog-hours-by-phase.svg",
+        bar_svg("Hours by phase", {k: round(v, 2) for k, v in sorted(per_phase.items())}, " h"),
+    )
+    failed_steps = Counter(c.get("failed_step") or "green" for c in ci_runs)
+    svg(
+        "devlog-ci-outcomes.svg",
+        bar_svg("Local make ci runs by outcome", dict(failed_steps.most_common())),
+    )
+
+    lines = [
+        "# Development report",
+        "",
+        "Generated by `make report` from `devlog/` (schema `devlog.v1`). Numbers are measured; "
+        "anything estimated says so.",
+        "",
+        "## Totals",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Sessions | {len(sessions)} |",
+        f"| Hours (wall clock) | {minutes / 60:.2f} |",
+        f"| Tokens input / output | {tokens['input']:,} / {tokens['output']:,} |"
+        if measured
+        else "| Tokens | unavailable (no ccusage reading) |",
+        f"| Tokens cache creation / read | {tokens['cache_creation']:,} / "
+        f"{tokens['cache_read']:,} |"
+        if measured
+        else "| Cache tokens | unavailable |",
+        f"| Cost (API-equivalent USD) | {cost:.2f} |" if measured else "| Cost | unavailable |",
+        f"| Errors logged | {len(errors)} |",
+        f"| Mean minutes to fix | {statistics.mean(fix_minutes):.1f} |"
+        if fix_minutes
+        else "| Mean minutes to fix | n/a |",
+        f"| Recurrence rate | {100 * recurrences / len(errors):.0f} % |"
+        if errors
+        else "| Recurrence rate | n/a |",
+        f"| Local `make ci` runs | {len(ci_runs)} "
+        f"({sum(c['conclusion'] == 'success' for c in ci_runs)} green) |",
+        f"| Green at first run per commit | {100 * first_green / len(first_by_sha):.0f} % "
+        f"({first_green}/{len(first_by_sha)}) |"
+        if first_by_sha
+        else "| Green at first run per commit | n/a |",
+        f"| ADRs | {len(adrs)} |",
+        f"| needs-miguel open / closed | {nm_open} / {nm_closed} |",
+        "",
+        "## By phase",
+        "",
+        "| Phase | Minutes | Sessions | Errors | Tests | Coverage | Exit criteria |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for p in phases:
+        lines.append(
+            f"| {p['phase']} | {p.get('minutes', '')} | {p.get('sessions', '')} | "
+            f"{p.get('errors', '')} | {p.get('tests_total', '')} | "
+            f"{p.get('coverage_pct', '')} | {p.get('exit_criteria', '')} |"
+        )
+    if not phases:
+        lines.append("| (no phase closed yet) | | | | | | |")
+    lines += [
+        "",
+        "## Errors",
+        "",
+        "![Errors by category](img/devlog-errors-by-category.svg)",
+        "",
+        "| Category | Count |",
+        "|---|---|",
+    ]
+    lines += [f"| {k} | {v} |" for k, v in by_cat.most_common()]
+    lines += ["", "| Detected by | Count |", "|---|---|"]
+    lines += [f"| {k} | {v} |" for k, v in by_det.most_common()]
+    lines += [
+        "",
+        "## Time",
+        "",
+        "![Hours by phase](img/devlog-hours-by-phase.svg)",
+        "",
+        "## Local validation",
+        "",
+        "![make ci outcomes](img/devlog-ci-outcomes.svg)",
+        "",
+        "| Tests (last green ci) | Value |",
+        "|---|---|",
+    ]
+    last_green = next((c for c in reversed(ci_runs) if c["conclusion"] == "success"), None)
+    if last_green:
+        lines.append(
+            f"| Tests total / failed / skipped | {last_green['tests_total']} / "
+            f"{last_green['tests_failed']} / {last_green.get('tests_skipped', 0)} |"
+        )
+    lines += [
+        "",
+        "## Tests and coverage per session",
+        "",
+        "| Session | Tests | Passed | Coverage |",
+        "|---|---|---|---|",
+    ]
+    lines += [
+        f"| {s['id']} | {s.get('tests_total', '')} | {s.get('tests_passed', '')} | "
+        f"{s.get('coverage_pct', '')} |"
+        for s in sessions
+    ]
+    lines += ["", "## Decisions", ""]
+    lines += [f"- [{a.stem}](adr/{a.name})" for a in adrs]
+    notes = DEVLOG / "process-notes.md"
+    lines += ["", "## What worked and what we would improve", ""]
+    lines.append(
+        notes.read_text(encoding="utf-8").strip()
+        if notes.exists()
+        else "_Pending: devlog/process-notes.md_"
+    )
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    OUT.write_text(build(), encoding="utf-8", newline="\n")
+    print(f"wrote {OUT.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

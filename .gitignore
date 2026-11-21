@@ -1,0 +1,8 @@
+.aforo-spec/
+/bin/
+/.data/
+/reports/
+coverage.out
+*.test
+.env
+evidence/local/

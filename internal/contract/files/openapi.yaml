@@ -1,0 +1,2096 @@
+openapi: 3.1.1
+info:
+  title: Aforo API
+  version: 1.0.0
+  summary: Capacity-limited bookings for talks, workshops, rooms and classes.
+  description: |
+    Single contract shared by every Aforo implementation (R1 family). Normative rules are
+    numbered RN-01..RN-14 and cross-referenced with `x-aforo-rules`; the prose of each rule
+    lives in `docs/spec.md`. Every rule has at least one case in the conformance suite.
+
+    Wire conventions: all timestamps are UTC RFC 3339; errors are `application/problem+json`
+    (RFC 9457) with a stable `type` and a short `code`; collections use opaque signed cursors;
+    versioned resources (members, venues, events, webhooks) expose a strong `ETag` and require
+    `If-Match` on `PATCH`/`DELETE`.
+  contact:
+    name: Aforo spec maintainers
+    url: https://github.com/Trysac/r1-aforo-spec
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local implementation (standard port of every Aforo API)
+tags:
+  - name: auth
+    description: Registration, login, refresh token rotation and logout.
+  - name: me
+    description: The authenticated user.
+  - name: orgs
+    description: Organizations (tenants) and their members.
+  - name: venues
+    description: Places where events happen, each with an IANA time zone.
+  - name: events
+    description: Time slots with a seat capacity and an optional waitlist.
+  - name: bookings
+    description: Seat reservations, cancellations, check-in and attendee export.
+  - name: calendar
+    description: Signed, revocable iCalendar feed per organization.
+  - name: webhooks
+    description: Signed outbound notifications with delivery log.
+  - name: audit
+    description: Append-only audit trail of every mutation.
+  - name: operational
+    description: Health, readiness, metrics, keys and the contract itself (outside `/api`).
+  - name: test-mode
+    description: Only present when `AFORO_TEST_MODE=true`; otherwise they answer `404`.
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ------------------------------------------------------------------ auth
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Register a user
+      description: Creates a user (password hashed with argon2id) and returns a token pair.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: User created and signed in.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Log in
+      description: Exchanges email and password for a token pair. Limited to 10 requests per minute per client IP.
+      x-aforo-rules: [RATE-LIMIT]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            RateLimit-Policy: { $ref: '#/components/headers/RateLimit-Policy' }
+            RateLimit: { $ref: '#/components/headers/RateLimit' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      summary: Rotate the refresh token
+      description: |
+        Returns a new token pair and invalidates the presented refresh token. Presenting an
+        already-rotated refresh token is a reuse: the whole token family is revoked and the
+        response is `401` with code `refresh-reused`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New token pair.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Log out
+      description: Revokes the presented refresh token (idempotent).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204':
+          description: Refresh token revoked.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ me
+  /api/v1/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Current user
+      description: The authenticated user and its memberships.
+      responses:
+        '200':
+          description: The user.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ orgs
+  /api/v1/orgs:
+    get:
+      tags: [orgs]
+      operationId: listOrgs
+      summary: List my organizations
+      description: Organizations where the caller has a membership.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of organizations.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrganizationPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [orgs]
+      operationId: createOrg
+      summary: Create an organization
+      description: The caller becomes its `owner`.
+      x-aforo-rules: [RN-12]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationCreate' }
+      responses:
+        '201':
+          description: Organization created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organization' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [orgs]
+      operationId: getOrg
+      summary: Get an organization
+      description: Non-members receive `404` (RN-11).
+      x-aforo-rules: [RN-11]
+      responses:
+        '200':
+          description: The organization.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [orgs]
+      operationId: listMembers
+      summary: List members
+      description: Requires `staff` or `owner`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of memberships.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [orgs]
+      operationId: addMember
+      summary: Add a member
+      description: Adds an existing user (by email) with a role. Requires `owner`.
+      x-aforo-rules: [RN-12]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembershipCreate' }
+      responses:
+        '201':
+          description: Membership created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [orgs]
+      operationId: getMember
+      summary: Get a membership
+      description: Requires `staff` or `owner`, or the member itself.
+      responses:
+        '200':
+          description: The membership.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [orgs]
+      operationId: updateMember
+      summary: Change a member's role
+      description: Requires `owner` and `If-Match`. The last owner cannot be demoted (`409 last-owner`).
+      x-aforo-rules: [RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembershipUpdate' }
+      responses:
+        '200':
+          description: Membership updated.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [orgs]
+      operationId: removeMember
+      summary: Remove a member
+      description: Requires `owner` and `If-Match`. The last owner cannot be removed (`409 last-owner`).
+      x-aforo-rules: [RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Membership removed.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ venues
+  /api/v1/orgs/{orgId}/venues:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [venues]
+      operationId: listVenues
+      summary: List venues
+      description: Any member.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of venues.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VenuePage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [venues]
+      operationId: createVenue
+      summary: Create a venue
+      description: Requires `owner`.
+      x-aforo-rules: [RN-12]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueCreate' }
+      responses:
+        '201':
+          description: Venue created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/venues/{venueId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/VenueId'
+    get:
+      tags: [venues]
+      operationId: getVenue
+      summary: Get a venue
+      description: Any member.
+      responses:
+        '200':
+          description: The venue.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [venues]
+      operationId: updateVenue
+      summary: Update a venue
+      description: Requires `owner` and `If-Match`.
+      x-aforo-rules: [RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueUpdate' }
+      responses:
+        '200':
+          description: Venue updated.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ events
+  /api/v1/orgs/{orgId}/events:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [events]
+      operationId: listEvents
+      summary: List events
+      description: |
+        Sorted by `start` ascending, then `id`. Members see `published`, `cancelled` and
+        `finished` events; `staff` and `owner` also see `draft` events.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: from
+          in: query
+          description: Only events with `start >= from`.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Only events with `start < to`.
+          schema: { type: string, format: date-time }
+        - name: venueId
+          in: query
+          description: Only events at this venue.
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Case-insensitive substring of the title.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: status
+          in: query
+          description: Only events in this status.
+          schema: { $ref: '#/components/schemas/EventStatus' }
+      responses:
+        '200':
+          description: A page of events.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [events]
+      operationId: createEvent
+      summary: Create an event
+      description: Requires `owner`. Created as `draft`; `start` must be in the future and before `end`.
+      x-aforo-rules: [RN-12]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventCreate' }
+      responses:
+        '201':
+          description: Event created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      operationId: getEvent
+      summary: Get an event
+      description: Members get `404` for `draft` events.
+      responses:
+        '200':
+          description: The event.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [events]
+      operationId: updateEvent
+      summary: Update an event
+      description: |
+        Requires `owner` and `If-Match` (RN-09). Lowering `capacity` below `seatsTaken` is
+        `409 capacity-below-taken`. `cancelled` and `finished` events are not editable. Raising
+        capacity promotes waitlisted bookings that now fit (RN-06). Emits `event.updated`.
+      x-aforo-rules: [RN-06, RN-09, RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventUpdate' }
+      responses:
+        '200':
+          description: Event updated.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/events/{eventId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [events]
+      operationId: publishEvent
+      summary: Publish an event
+      description: Requires `owner`. Only `draft` events whose `start` is in the future (`409 invalid-transition`).
+      x-aforo-rules: [RN-01, RN-12]
+      responses:
+        '200':
+          description: Event published.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/events/{eventId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [events]
+      operationId: cancelEvent
+      summary: Cancel an event
+      description: |
+        Requires `owner`. Cancels every active booking of the event in the same logical
+        transaction and emits one `booking.cancelled` per booking plus one `event.cancelled`
+        (RN-10). Only `draft` and `published` events can be cancelled.
+      x-aforo-rules: [RN-10, RN-12]
+      responses:
+        '200':
+          description: Event cancelled.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/events/{eventId}/availability:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      operationId: getAvailability
+      summary: Seat availability
+      description: Cheap, cacheable read polled by the web every 10 s. Honors `If-None-Match` with `304`.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: Current availability.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Cache-Control: { $ref: '#/components/headers/Cache-Control' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Availability' }
+        '304':
+          description: Not modified since the presented ETag.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ bookings
+  /api/v1/orgs/{orgId}/events/{eventId}/bookings:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [bookings]
+      operationId: listEventBookings
+      summary: List bookings of an event
+      description: Requires `staff` or `owner`. Sorted by `createdAt`, then `id`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          description: Only bookings in this status.
+          schema: { $ref: '#/components/schemas/BookingStatus' }
+      responses:
+        '200':
+          description: A page of bookings.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [bookings]
+      operationId: createBooking
+      summary: Book seats
+      description: |
+        Atomic (RN-04). Requires `Idempotency-Key` (RN-05). Outcome per RN-03: `confirmed`,
+        `waitlisted` with a position, or `409 event-full`. Only `published` future events
+        (RN-01); one active booking per user and event (RN-02).
+      x-aforo-rules: [RN-01, RN-02, RN-03, RN-04, RN-05, RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCreate' }
+      responses:
+        '201':
+          description: 'Booking created (`confirmed` or `waitlisted`). A replay carries `Idempotency-Replayed: true`.'
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            Location: { $ref: '#/components/headers/Location' }
+            Idempotency-Replayed: { $ref: '#/components/headers/Idempotency-Replayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/events/{eventId}/bookings.csv:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [bookings]
+      operationId: exportAttendeesCsv
+      summary: Export attendees as CSV
+      description: |
+        Requires `staff` or `owner`. RFC 4180 CSV of `confirmed` and `checked_in` bookings with
+        header `bookingId,displayName,email,seats,status,createdAt,checkedInAt`. Any cell that
+        starts with `=`, `+`, `-`, `@`, TAB or CR is prefixed with `'` (RN-13).
+      x-aforo-rules: [RN-13]
+      responses:
+        '200':
+          description: The CSV file.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            Content-Disposition: { $ref: '#/components/headers/Content-Disposition' }
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/bookings/{bookingId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [bookings]
+      operationId: getBooking
+      summary: Get a booking
+      description: The booking's user, `staff` or `owner`; anyone else gets `404`.
+      responses:
+        '200':
+          description: The booking.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/bookings/{bookingId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [bookings]
+      operationId: cancelBooking
+      summary: Cancel a booking
+      description: |
+        A `member` cancels its own booking until `start − cancellationWindowMinutes`
+        (`409 cancellation-window-closed` after that); `staff` and `owner` always (RN-07).
+        Freed seats promote waitlisted bookings in FIFO order (RN-06).
+      x-aforo-rules: [RN-06, RN-07, RN-12]
+      responses:
+        '200':
+          description: Booking cancelled.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/bookings/{bookingId}/check-in:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      tags: [bookings]
+      operationId: checkInBooking
+      summary: Check in a booking
+      description: Requires `staff` or `owner`; only `confirmed` bookings between `start − 30 min` and `end` (RN-08).
+      x-aforo-rules: [RN-08, RN-12]
+      responses:
+        '200':
+          description: Booking checked in.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/me/bookings:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [bookings]
+      operationId: listMyBookings
+      summary: My bookings
+      description: The caller's bookings in this organization, newest `createdAt` first.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          description: Only bookings in this status.
+          schema: { $ref: '#/components/schemas/BookingStatus' }
+      responses:
+        '200':
+          description: A page of bookings.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ calendar
+  /api/v1/orgs/{orgId}/calendar-tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [calendar]
+      operationId: createCalendarToken
+      summary: Create a calendar feed token
+      description: Requires `owner`. The token is shown once; it is signed and revocable (RN-13).
+      x-aforo-rules: [RN-13, RN-12]
+      responses:
+        '201':
+          description: Token created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/calendar-tokens/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: tokenId
+        in: path
+        required: true
+        description: Calendar token id.
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [calendar]
+      operationId: revokeCalendarToken
+      summary: Revoke a calendar feed token
+      description: Requires `owner`. Tokens are immutable, so no `If-Match` is needed.
+      x-aforo-rules: [RN-13, RN-12]
+      responses:
+        '204':
+          description: Token revoked.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/calendar.ics:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [calendar]
+      operationId: getCalendarFeed
+      summary: iCalendar feed
+      description: |
+        Public feed of `published` events (RFC 5545, `TZID` from the venue). Authenticated only
+        by the `token` query parameter; an invalid or revoked token is `404`.
+      x-aforo-rules: [RN-13]
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: Feed token from `createCalendarToken`.
+          schema: { type: string, minLength: 16, maxLength: 512 }
+      responses:
+        '200':
+          description: The calendar.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            text/calendar:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ------------------------------------------------------------------ webhooks
+  /api/v1/orgs/{orgId}/webhooks:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: List webhook subscriptions
+      description: Requires `owner`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of subscriptions.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookSubscriptionPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      summary: Create a webhook subscription
+      description: |
+        Requires `owner`. The signing `secret` is returned only here. Outside test mode, URLs
+        that resolve to loopback, link-local or private ranges are rejected (`422`).
+      x-aforo-rules: [RN-12]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookSubscriptionCreate' }
+      responses:
+        '201':
+          description: Subscription created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookSubscriptionCreated' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/webhooks/{webhookId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/WebhookId'
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      summary: Get a webhook subscription
+      description: Requires `owner`. The secret is never returned again.
+      responses:
+        '200':
+          description: The subscription.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookSubscription' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook subscription
+      description: Requires `owner` and `If-Match`. Pending deliveries are dropped.
+      x-aforo-rules: [RN-12]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Subscription deleted.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/webhooks/{webhookId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/WebhookId'
+    get:
+      tags: [webhooks]
+      operationId: listWebhookDeliveries
+      summary: List deliveries
+      description: Requires `owner`. Newest first.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of deliveries.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookDeliveryPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/WebhookId'
+      - name: deliveryId
+        in: path
+        required: true
+        description: Delivery id.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [webhooks]
+      operationId: redeliverWebhook
+      x-aforo-rules: [WEBHOOK-DELIVERY]
+      summary: Redeliver a delivery
+      description: Requires `owner`. Schedules one immediate attempt of the same delivery (same id and payload, fresh signature timestamp); `attempts` grows by one when it runs.
+      responses:
+        '202':
+          description: Redelivery queued.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookDelivery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ audit
+  /api/v1/orgs/{orgId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [audit]
+      operationId: listAudit
+      summary: Audit trail
+      description: Requires `owner`. Newest first (RN-12).
+      x-aforo-rules: [RN-12]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: resourceType
+          in: query
+          description: Only entries for this resource type.
+          schema: { $ref: '#/components/schemas/AuditResourceType' }
+        - name: resourceId
+          in: query
+          description: Only entries for this resource id.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: A page of audit entries.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEntryPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ------------------------------------------------------------------ operational
+  /healthz:
+    get:
+      tags: [operational]
+      operationId: healthz
+      summary: Liveness
+      description: The process is up.
+      security: []
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /readyz:
+    get:
+      tags: [operational]
+      operationId: readyz
+      summary: Readiness
+      description: Dependencies (database, outbox worker) are ready.
+      security: []
+      responses:
+        '200':
+          description: Ready.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Not ready.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /metrics:
+    get:
+      tags: [operational]
+      operationId: metrics
+      summary: Prometheus metrics
+      description: Prometheus text exposition format.
+      security: []
+      responses:
+        '200':
+          description: Metrics.
+          content:
+            text/plain:
+              schema: { type: string }
+  /openapi.json:
+    get:
+      tags: [operational]
+      operationId: getOpenApi
+      summary: This contract
+      description: The OpenAPI document served by the implementation (same as `contract/openapi.yaml`).
+      security: []
+      responses:
+        '200':
+          description: The contract.
+          content:
+            application/json:
+              schema: { type: object }
+  /.well-known/jwks.json:
+    get:
+      tags: [operational]
+      operationId: getJwks
+      summary: Public signing keys
+      description: JWKS with the ES256 public keys used to sign access tokens (`kid` matches the JWT header).
+      security: []
+      responses:
+        '200':
+          description: Key set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Jwks' }
+  /__test__/reset:
+    post:
+      tags: [test-mode]
+      operationId: testReset
+      summary: Reset to the seed
+      description: |
+        Only with `AFORO_TEST_MODE=true`; otherwise `404`. Restores `contract/seed/seed-v1.json`,
+        clears idempotency records, refresh tokens, rate-limit counters, outbox and audit.
+      security: []
+      responses:
+        '204':
+          description: State reset.
+        '404': { $ref: '#/components/responses/NotFound' }
+  /__test__/users:
+    post:
+      tags: [test-mode]
+      operationId: testCreateUsers
+      summary: Bulk-create members for load scenarios
+      description: |
+        Only with `AFORO_TEST_MODE=true`; otherwise `404`. Creates `count` users
+        `<emailPrefix>-NNN@aforo.example` (1-based, zero-padded to 3) with the seed password,
+        adds them to `orgId` with `role`, and returns an access token for each, bypassing the
+        login rate limit. Used by the race layer (300 concurrent clients). Not audited.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestUsersRequest' }
+      responses:
+        '201':
+          description: Users created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestUsersResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /__test__/fingerprint:
+    get:
+      tags: [test-mode]
+      operationId: testFingerprint
+      summary: Data fingerprint
+      description: Only with `AFORO_TEST_MODE=true`. Counts and checksums the suite compares with the seed.
+      security: []
+      responses:
+        '200':
+          description: Fingerprint.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Fingerprint' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+webhooks:
+  booking.confirmed:
+    post:
+      operationId: onBookingConfirmed
+      summary: A booking was confirmed
+      description: Sent when a booking is created as `confirmed`.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  booking.waitlisted:
+    post:
+      operationId: onBookingWaitlisted
+      summary: A booking was waitlisted
+      description: Sent when a booking is created as `waitlisted`.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  booking.promoted:
+    post:
+      operationId: onBookingPromoted
+      summary: A waitlisted booking was promoted
+      description: Sent when freed seats promote a waitlisted booking to `confirmed` (RN-06).
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  booking.cancelled:
+    post:
+      operationId: onBookingCancelled
+      summary: A booking was cancelled
+      description: Sent for each cancelled booking, including those cancelled with their event (RN-10).
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  booking.checked_in:
+    post:
+      operationId: onBookingCheckedIn
+      summary: A booking was checked in
+      description: Sent on check-in (RN-08).
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  event.updated:
+    post:
+      operationId: onEventUpdated
+      summary: An event was updated
+      description: Sent after a successful `PATCH` or `publish`.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+  event.cancelled:
+    post:
+      operationId: onEventCancelled
+      summary: An event was cancelled
+      description: Sent once per cancelled event, after its bookings' `booking.cancelled` (RN-10).
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AforoSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventWebhookPayload' }
+      responses:
+        '204': { description: Any 2xx acknowledges the delivery. }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: ES256 access token, 15 minutes, `kid` in the header, keys at `/.well-known/jwks.json`.
+
+  parameters:
+    OrgId:
+      name: orgId
+      in: path
+      required: true
+      description: Organization id.
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: User id.
+      schema: { type: string, format: uuid }
+    VenueId:
+      name: venueId
+      in: path
+      required: true
+      description: Venue id.
+      schema: { type: string, format: uuid }
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      description: Event id.
+      schema: { type: string, format: uuid }
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      description: Booking id.
+      schema: { type: string, format: uuid }
+    WebhookId:
+      name: webhookId
+      in: path
+      required: true
+      description: Webhook subscription id.
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque, signed cursor from a previous page's `nextCursor`. A tampered cursor is `400`.
+      schema: { type: string, minLength: 1, maxLength: 512 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |
+        ETag of the representation being modified. Mandatory by server policy (RFC 6585):
+        missing is `428 precondition-required`, stale is `412 precondition-failed` (RN-09).
+        Declared `required: false` so that its absence is a precondition, not a malformed request.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: ETag from a previous read; a match answers `304`.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID chosen by the client. Same key and body within 24 h replays the first response (RN-05).
+      schema: { type: string, format: uuid }
+    AforoSignature:
+      name: Aforo-Signature
+      in: header
+      required: true
+      description: '`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the subscription secret>`. Receivers reject `t` older than 5 minutes.'
+      schema: { type: string, pattern: '^t=[0-9]+,v1=[0-9a-f]{64}$' }
+
+  headers:
+    X-Request-Id:
+      description: Request id, echoed from the request when present, otherwise generated.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ETag:
+      description: Strong entity tag derived from the resource version (quoted string).
+      schema: { type: string, pattern: '^"[^"]+"$' }
+    Location:
+      description: URL of the created resource.
+      schema: { type: string }
+    Cache-Control:
+      description: Always `no-cache` for availability.
+      schema: { type: string }
+    Content-Disposition:
+      description: '`attachment; filename="attendees-<eventId>.csv"`.'
+      schema: { type: string }
+    Idempotency-Replayed:
+      description: '`true` when the response is a replay of an earlier request with the same key.'
+      schema: { type: string, enum: ['true'] }
+    RateLimit-Policy:
+      description: 'Policy, e.g. `"login";q=10;w=60` (draft-ietf-httpapi-ratelimit-headers).'
+      schema: { type: string }
+    RateLimit:
+      description: 'Remaining quota, e.g. `"login";r=3;t=41`.'
+      schema: { type: string }
+    Retry-After:
+      description: Seconds until the quota resets.
+      schema: { type: integer, minimum: 0 }
+
+  responses:
+    MalformedRequest:
+      description: Malformed body, header, query or cursor (`malformed-request`, `idempotency-key-required`, `invalid-cursor`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing or invalid credentials (`unauthorized`, `invalid-credentials`, `refresh-reused`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The caller is a member but its role does not allow the action (`forbidden`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Unknown resource or a resource of another organization (`not-found`, RN-11).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Business rule conflict (see `problems.yaml`), including `idempotency-in-progress`.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: '`If-Match` does not match the current ETag (`precondition-failed`).'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionRequired:
+      description: '`If-Match` is missing (`precondition-required`).'
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: Well-formed request that violates the schema or a field rule (`validation-failed`, `idempotency-mismatch`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PayloadTooLarge:
+      description: Request body larger than 64 KiB (`payload-too-large`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Quota exceeded (`rate-limited`).
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+        RateLimit-Policy: { $ref: '#/components/headers/RateLimit-Policy' }
+        RateLimit: { $ref: '#/components/headers/RateLimit' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      description: Lower-case UUID.
+    Timestamp:
+      type: string
+      format: date-time
+      description: UTC RFC 3339 timestamp ending in `Z`.
+      pattern: 'Z$'
+    Role:
+      type: string
+      enum: [owner, staff, member]
+      description: Membership role.
+    Locale:
+      type: string
+      enum: [es, en]
+      description: Preferred language.
+    EventStatus:
+      type: string
+      enum: [draft, published, cancelled, finished]
+      description: '`finished` is derived: a `published` event whose `end` is not after now.'
+    BookingStatus:
+      type: string
+      enum: [confirmed, waitlisted, cancelled, checked_in]
+      description: Booking status.
+    AuditResourceType:
+      type: string
+      enum: [organization, membership, venue, event, booking, webhook, calendar_token]
+      description: Audited resource type.
+    WebhookEventType:
+      type: string
+      enum: [booking.confirmed, booking.waitlisted, booking.promoted, booking.cancelled, booking.checked_in, event.updated, event.cancelled]
+      description: Webhook event type.
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details with Aforo extensions.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: Stable problem type URI from `problems.yaml`.
+        title:
+          type: string
+          description: Short summary in the negotiated language (`Accept-Language`, es or en; default en).
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: HTTP status.
+        detail:
+          type: string
+          description: Human-readable explanation of this occurrence.
+        instance:
+          type: string
+          description: Request path of this occurrence.
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9-]+$'
+          description: Short stable code, the last segment of `type`.
+        errors:
+          type: array
+          description: Field errors for `validation-failed`.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string, description: JSON Pointer or parameter name. }
+              message: { type: string, description: Localized message. }
+        traceId:
+          type: string
+          description: W3C trace id of the request.
+
+    RegisterRequest:
+      type: object
+      description: New user.
+      additionalProperties: false
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 12, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        locale: { $ref: '#/components/schemas/Locale' }
+    LoginRequest:
+      type: object
+      description: Credentials.
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    RefreshRequest:
+      type: object
+      description: A refresh token.
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 16, maxLength: 512 }
+    TokenPair:
+      type: object
+      description: Access and refresh tokens.
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string, description: ES256 JWT, 15 minutes. }
+        refreshToken: { type: string, description: Opaque, 14 days, rotated on every use. }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, const: 900 }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      description: Public view of a user.
+      required: [id, email, displayName, locale]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        locale: { $ref: '#/components/schemas/Locale' }
+    Me:
+      type: object
+      description: The authenticated user with its memberships.
+      required: [id, email, displayName, locale, memberships]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        locale: { $ref: '#/components/schemas/Locale' }
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [orgId, role]
+            properties:
+              orgId: { $ref: '#/components/schemas/Id' }
+              role: { $ref: '#/components/schemas/Role' }
+
+    Organization:
+      type: object
+      description: A tenant.
+      required: [id, name, slug, locale, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        slug: { type: string }
+        locale: { $ref: '#/components/schemas/Locale' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+    OrganizationCreate:
+      type: object
+      description: New organization.
+      additionalProperties: false
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        slug: { type: string, pattern: '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$' }
+        locale: { $ref: '#/components/schemas/Locale' }
+    OrganizationPage:
+      type: object
+      description: Page of organizations.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Organization' } }
+        nextCursor: { type: [string, 'null'] }
+
+    Membership:
+      type: object
+      description: A user's role in an organization.
+      required: [orgId, userId, role, displayName, email, version, createdAt]
+      properties:
+        orgId: { $ref: '#/components/schemas/Id' }
+        userId: { $ref: '#/components/schemas/Id' }
+        role: { $ref: '#/components/schemas/Role' }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        version: { type: integer, minimum: 1 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+    MembershipCreate:
+      type: object
+      description: Add an existing user.
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        role: { $ref: '#/components/schemas/Role' }
+    MembershipUpdate:
+      type: object
+      description: Change a role.
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/Role' }
+    MembershipPage:
+      type: object
+      description: Page of memberships.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Membership' } }
+        nextCursor: { type: [string, 'null'] }
+
+    Venue:
+      type: object
+      description: A place with an IANA time zone.
+      required: [id, orgId, name, timezone, version, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        address: { type: [string, 'null'] }
+        timezone: { type: string, description: IANA time zone, e.g. America/Lima. }
+        version: { type: integer, minimum: 1 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    VenueCreate:
+      type: object
+      description: New venue.
+      additionalProperties: false
+      required: [name, timezone]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        address: { type: [string, 'null'], maxLength: 240 }
+        timezone: { type: string, minLength: 3, maxLength: 64, pattern: '^[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+$|^UTC$' }
+    VenueUpdate:
+      type: object
+      description: Partial venue update.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        address: { type: [string, 'null'], maxLength: 240 }
+        timezone: { type: string, minLength: 3, maxLength: 64, pattern: '^[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+$|^UTC$' }
+    VenuePage:
+      type: object
+      description: Page of venues.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Venue' } }
+        nextCursor: { type: [string, 'null'] }
+
+    Event:
+      type: object
+      description: A time slot with capacity.
+      required: [id, orgId, venueId, title, start, end, capacity, waitlistEnabled, cancellationWindowMinutes, status, seatsTaken, waitlistTaken, version, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        venueId: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        start: { $ref: '#/components/schemas/Timestamp' }
+        end: { $ref: '#/components/schemas/Timestamp' }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        waitlistEnabled: { type: boolean }
+        cancellationWindowMinutes: { type: integer, minimum: 0, maximum: 10080 }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        seatsTaken: { type: integer, minimum: 0, description: Seats of `confirmed` and `checked_in` bookings. }
+        waitlistTaken: { type: integer, minimum: 0, description: Seats of `waitlisted` bookings. }
+        version: { type: integer, minimum: 1 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    EventCreate:
+      type: object
+      description: New event (created as `draft`).
+      additionalProperties: false
+      required: [venueId, title, start, end, capacity]
+      properties:
+        venueId: { $ref: '#/components/schemas/Id' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, 'null'], maxLength: 4000 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        waitlistEnabled: { type: boolean, default: false }
+        cancellationWindowMinutes: { type: integer, minimum: 0, maximum: 10080, default: 120 }
+    EventUpdate:
+      type: object
+      description: Partial event update.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, 'null'], maxLength: 4000 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+        waitlistEnabled: { type: boolean }
+        cancellationWindowMinutes: { type: integer, minimum: 0, maximum: 10080 }
+    EventPage:
+      type: object
+      description: Page of events.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        nextCursor: { type: [string, 'null'] }
+    Availability:
+      type: object
+      description: Seat counters of an event.
+      required: [eventId, status, capacity, seatsTaken, seatsAvailable, waitlistEnabled, waitlistCapacity, waitlistTaken, version]
+      properties:
+        eventId: { $ref: '#/components/schemas/Id' }
+        status: { $ref: '#/components/schemas/EventStatus' }
+        capacity: { type: integer, minimum: 1 }
+        seatsTaken: { type: integer, minimum: 0 }
+        seatsAvailable: { type: integer, minimum: 0 }
+        waitlistEnabled: { type: boolean }
+        waitlistCapacity: { type: integer, minimum: 0, description: '`ceil(capacity × 0.5)` when the waitlist is enabled, else 0 (RN-03).' }
+        waitlistTaken: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 1 }
+
+    Booking:
+      type: object
+      description: A seat reservation.
+      required: [id, orgId, eventId, userId, seats, status, waitlistPosition, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        eventId: { $ref: '#/components/schemas/Id' }
+        userId: { $ref: '#/components/schemas/Id' }
+        seats: { type: integer, minimum: 1, maximum: 6 }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        waitlistPosition: { type: [integer, 'null'], minimum: 1, description: 1-based FIFO position while `waitlisted`, else null. }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+        cancelledAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        checkedInAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+    BookingCreate:
+      type: object
+      description: Seats to book.
+      additionalProperties: false
+      required: [seats]
+      properties:
+        seats: { type: integer, minimum: 1, maximum: 6 }
+    BookingPage:
+      type: object
+      description: Page of bookings.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Booking' } }
+        nextCursor: { type: [string, 'null'] }
+
+    CalendarToken:
+      type: object
+      description: A feed token (shown once).
+      required: [id, token, url, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        token: { type: string }
+        url: { type: string, description: Path of the feed including the token. }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+
+    WebhookSubscription:
+      type: object
+      description: An outbound webhook subscription.
+      required: [id, orgId, url, events, active, version, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        url: { type: string, format: uri }
+        events: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/WebhookEventType' } }
+        description: { type: [string, 'null'] }
+        active: { type: boolean }
+        version: { type: integer, minimum: 1 }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+    WebhookSubscriptionCreated:
+      description: A subscription plus its signing secret (only on creation).
+      allOf:
+        - $ref: '#/components/schemas/WebhookSubscription'
+        - type: object
+          required: [secret]
+          properties:
+            secret: { type: string, minLength: 32, description: 'HMAC-SHA256 key, prefix `whsec_`.' }
+    WebhookSubscriptionCreate:
+      type: object
+      description: New subscription.
+      additionalProperties: false
+      required: [url, events]
+      properties:
+        url: { type: string, format: uri, maxLength: 2048, pattern: '^https?://' }
+        events: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/WebhookEventType' } }
+        description: { type: [string, 'null'], maxLength: 240 }
+    WebhookSubscriptionPage:
+      type: object
+      description: Page of subscriptions.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/WebhookSubscription' } }
+        nextCursor: { type: [string, 'null'] }
+    WebhookDelivery:
+      type: object
+      description: One outbound notification and its attempts.
+      required: [id, webhookId, eventType, payloadId, status, attempts, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        webhookId: { $ref: '#/components/schemas/Id' }
+        eventType: { $ref: '#/components/schemas/WebhookEventType' }
+        payloadId: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        attempts: { type: integer, minimum: 0, description: 'Automatic attempts are at most 7; each redelivery adds one.' }
+        responseStatus: { type: [integer, 'null'] }
+        lastAttemptAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        nextAttemptAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+    WebhookDeliveryPage:
+      type: object
+      description: Page of deliveries.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/WebhookDelivery' } }
+        nextCursor: { type: [string, 'null'] }
+    BookingWebhookPayload:
+      type: object
+      description: Envelope of a `booking.*` notification.
+      required: [id, type, occurredAt, orgId, data]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { type: string, enum: [booking.confirmed, booking.waitlisted, booking.promoted, booking.cancelled, booking.checked_in] }
+        occurredAt: { $ref: '#/components/schemas/Timestamp' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        data:
+          type: object
+          required: [booking]
+          properties:
+            booking: { $ref: '#/components/schemas/Booking' }
+    EventWebhookPayload:
+      type: object
+      description: Envelope of an `event.*` notification.
+      required: [id, type, occurredAt, orgId, data]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { type: string, enum: [event.updated, event.cancelled] }
+        occurredAt: { $ref: '#/components/schemas/Timestamp' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        data:
+          type: object
+          required: [event]
+          properties:
+            event: { $ref: '#/components/schemas/Event' }
+
+    AuditEntry:
+      type: object
+      description: One mutation (RN-12).
+      required: [id, at, actorId, action, resourceType, resourceId, patch, traceId]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        at: { $ref: '#/components/schemas/Timestamp' }
+        actorId: { type: [string, 'null'], format: uuid, description: Null for system actions. }
+        action: { type: string, pattern: '^[a-z_]+\.[a-z_]+$', description: 'e.g. `booking.create`, `event.cancel`.' }
+        resourceType: { $ref: '#/components/schemas/AuditResourceType' }
+        resourceId: { $ref: '#/components/schemas/Id' }
+        patch:
+          type: array
+          description: RFC 6902 JSON Patch from the previous to the new representation.
+          items:
+            type: object
+            required: [op, path]
+            properties:
+              op: { type: string, enum: [add, remove, replace, move, copy, test] }
+              path: { type: string }
+              value: {}
+              from: { type: string }
+        traceId: { type: string, pattern: '^[0-9a-f]{32}$' }
+    AuditEntryPage:
+      type: object
+      description: Page of audit entries.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        nextCursor: { type: [string, 'null'] }
+
+    Health:
+      type: object
+      description: Health status.
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        checks: { type: object, additionalProperties: { type: string } }
+    Jwks:
+      type: object
+      description: RFC 7517 key set.
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [kty, kid, alg, crv, x, y]
+            properties:
+              kty: { type: string, const: EC }
+              kid: { type: string }
+              alg: { type: string, const: ES256 }
+              use: { type: string, const: sig }
+              crv: { type: string, const: P-256 }
+              x: { type: string }
+              y: { type: string }
+    TestUsersRequest:
+      type: object
+      description: Bulk member creation (test mode only).
+      additionalProperties: false
+      required: [orgId, count, emailPrefix]
+      properties:
+        orgId: { $ref: '#/components/schemas/Id' }
+        role: { $ref: '#/components/schemas/Role' }
+        count: { type: integer, minimum: 1, maximum: 1000 }
+        emailPrefix: { type: string, pattern: '^[a-z][a-z0-9-]{0,30}$' }
+    TestUsersResponse:
+      type: object
+      description: Created users with ready-to-use access tokens.
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            type: object
+            required: [id, email, accessToken]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              email: { type: string, format: email }
+              accessToken: { type: string }
+    Fingerprint:
+      type: object
+      description: Counts and checksums of the current data set.
+      required: [seedVersion, counts, checksums]
+      properties:
+        seedVersion: { type: string }
+        counts:
+          type: object
+          required: [organizations, users, memberships, venues, events, bookings, webhookSubscriptions]
+          properties:
+            organizations: { type: integer }
+            users: { type: integer }
+            memberships: { type: integer }
+            venues: { type: integer }
+            events: { type: integer }
+            bookings: { type: integer }
+            webhookSubscriptions: { type: integer }
+        checksums:
+          type: object
+          required: [seatsTaken, waitlistTaken, eventsByStatus, bookingsByStatus]
+          properties:
+            seatsTaken: { type: integer, description: Sum of `seatsTaken` over all events. }
+            waitlistTaken: { type: integer, description: Sum of `waitlistTaken` over all events. }
+            eventsByStatus: { type: object, additionalProperties: { type: integer } }
+            bookingsByStatus: { type: object, additionalProperties: { type: integer } }

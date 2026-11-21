@@ -1,0 +1,104 @@
+# Aforo problem catalog (RFC 9457). `type` = typeBase + code. The code and the type are stable
+# across versions; titles are localized by Accept-Language (es | en, default en) (RN-14).
+schema: aforo-problems.v1
+typeBase: https://github.com/Trysac/r1-aforo-spec/blob/main/docs/problems.md#
+problems:
+  - code: malformed-request
+    status: 400
+    title: { en: Malformed request, es: Solicitud mal formada }
+  - code: idempotency-key-required
+    status: 400
+    rules: [RN-05]
+    title: { en: Idempotency-Key header required, es: Se requiere la cabecera Idempotency-Key }
+  - code: invalid-cursor
+    status: 400
+    title: { en: Invalid pagination cursor, es: Cursor de paginación no válido }
+  - code: unauthorized
+    status: 401
+    title: { en: Authentication required, es: Se requiere autenticación }
+  - code: invalid-credentials
+    status: 401
+    title: { en: Invalid email or password, es: Correo o contraseña no válidos }
+  - code: refresh-reused
+    status: 401
+    title: { en: Refresh token reuse detected, es: Se detectó la reutilización del token de refresco }
+  - code: forbidden
+    status: 403
+    title: { en: Your role does not allow this action, es: Su rol no permite esta acción }
+  - code: not-found
+    status: 404
+    rules: [RN-11]
+    title: { en: Resource not found, es: Recurso no encontrado }
+  - code: method-not-allowed
+    status: 405
+    title: { en: Method not allowed for this resource, es: Método no permitido para este recurso }
+  - code: email-taken
+    status: 409
+    title: { en: Email already registered, es: El correo ya está registrado }
+  - code: slug-taken
+    status: 409
+    title: { en: Organization slug already taken, es: El identificador de organización ya existe }
+  - code: member-exists
+    status: 409
+    title: { en: User is already a member, es: El usuario ya es miembro }
+  - code: last-owner
+    status: 409
+    title: { en: An organization needs at least one owner, es: Una organización necesita al menos un propietario }
+  - code: booking-exists
+    status: 409
+    rules: [RN-02]
+    title: { en: You already have an active booking for this event, es: Ya tiene una reserva activa para este evento }
+  - code: event-full
+    status: 409
+    rules: [RN-03]
+    title: { en: Event is full, es: El evento está lleno }
+  - code: event-not-bookable
+    status: 409
+    rules: [RN-01]
+    title: { en: Event is not open for bookings, es: El evento no admite reservas }
+  - code: invalid-transition
+    status: 409
+    title: { en: Invalid state transition, es: Transición de estado no válida }
+  - code: capacity-below-taken
+    status: 409
+    rules: [RN-09]
+    title: { en: Capacity cannot be lower than the seats taken, es: El aforo no puede ser menor que las plazas ocupadas }
+  - code: event-not-editable
+    status: 409
+    title: { en: Cancelled or finished events cannot be edited, es: Los eventos cancelados o finalizados no se pueden editar }
+  - code: cancellation-window-closed
+    status: 409
+    rules: [RN-07]
+    title: { en: The cancellation window has closed, es: El plazo de cancelación ha terminado }
+  - code: check-in-window-closed
+    status: 409
+    rules: [RN-08]
+    title: { en: Check-in is not open, es: El registro de asistencia no está abierto }
+  - code: idempotency-in-progress
+    status: 409
+    rules: [RN-05]
+    title: { en: A request with this Idempotency-Key is still being processed, es: Una solicitud con esta Idempotency-Key aún se está procesando }
+  - code: precondition-failed
+    status: 412
+    rules: [RN-09]
+    title: { en: The resource changed since you read it, es: El recurso cambió desde que lo leyó }
+  - code: payload-too-large
+    status: 413
+    title: { en: Request body too large, es: El cuerpo de la solicitud es demasiado grande }
+  - code: validation-failed
+    status: 422
+    title: { en: Validation failed, es: La validación falló }
+  - code: idempotency-mismatch
+    status: 422
+    rules: [RN-05]
+    title: { en: Idempotency-Key reused with a different body, es: Idempotency-Key reutilizada con otro cuerpo }
+  - code: precondition-required
+    status: 428
+    rules: [RN-09]
+    title: { en: If-Match header required, es: Se requiere la cabecera If-Match }
+  - code: rate-limited
+    status: 429
+    title: { en: Too many requests, es: Demasiadas solicitudes }
+  - code: internal-error
+    status: 500
+    title: { en: Internal error, es: Error interno }

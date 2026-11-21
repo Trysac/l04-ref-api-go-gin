@@ -1,0 +1,33 @@
+# Strict profile (sheet §7): gosec, errorlint and exhaustive on top of the standard linters.
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: standard
+  enable:
+    - gosec
+    - errorlint
+    - exhaustive
+    - bodyclose
+    - noctx
+    - misspell
+    - unconvert
+    - revive
+  settings:
+    gosec:
+      excludes:
+        - G104 # unhandled errors are reported by errcheck instead
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    generated: lax
+    paths:
+      - internal/store/db
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose]
+formatters:
+  enable:
+    - gofmt

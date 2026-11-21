@@ -1,0 +1,2790 @@
+{
+  "schema": "aforo-conformance-run.v1",
+  "label": "L04",
+  "target": "http://127.0.0.1:20480",
+  "specVersion": "1.0.0",
+  "profile": "full",
+  "at": "2026-11-21T04:42:14-05:00",
+  "ok": true,
+  "totals": {
+    "passed": 344,
+    "failed": 0,
+    "skipped": 0
+  },
+  "hurl": {
+    "total": 54,
+    "passPct": 100.0,
+    "files": 54,
+    "assertions": 1417,
+    "exitCode": 0
+  },
+  "rulesCovered": {
+    "CONV-auth": [
+      "010-auth-register.hurl",
+      "011-auth-login.hurl",
+      "012-auth-refresh-rotation.hurl",
+      "013-auth-logout.hurl",
+      "014-auth-jwt-rejected.hurl"
+    ],
+    "CONV-correlation": [
+      "100-rn12-audit-create.hurl",
+      "140-conv-request-id.hurl"
+    ],
+    "CONV-etag": [
+      "074-rn09-if-match-other-resources.hurl",
+      "131-conv-etag.hurl",
+      "132-conv-availability-304.hurl"
+    ],
+    "CONV-members": [
+      "170-conv-members.hurl"
+    ],
+    "CONV-operational": [
+      "000-smoke-operational.hurl"
+    ],
+    "CONV-orgs": [
+      "180-conv-orgs-venues.hurl"
+    ],
+    "CONV-pagination": [
+      "130-conv-pagination.hurl"
+    ],
+    "CONV-precedence": [
+      "024-error-precedence.hurl",
+      "191-conv-method-not-allowed.hurl"
+    ],
+    "CONV-problem": [
+      "121-problem-shape.hurl"
+    ],
+    "CONV-rate-limit": [
+      "150-conv-rate-limit-login.hurl"
+    ],
+    "CONV-roles": [
+      "022-roles-member.hurl",
+      "023-roles-staff.hurl"
+    ],
+    "CONV-test-mode": [
+      "001-test-fingerprint.hurl",
+      "002-test-reset-discards.hurl"
+    ],
+    "CONV-time": [
+      "190-conv-events-list-time.hurl"
+    ],
+    "CONV-webhooks": [
+      "160-conv-webhooks-api.hurl"
+    ],
+    "RN-01": [
+      "030-rn01-draft.hurl",
+      "031-rn01-cancelled-finished.hurl",
+      "032-rn01-publish.hurl",
+      "080-rn10-cancel-event.hurl",
+      "190-conv-events-list-time.hurl"
+    ],
+    "RN-02": [
+      "033-rn02-booking-exists.hurl"
+    ],
+    "RN-03": [
+      "002-test-reset-discards.hurl",
+      "034-rn03-confirmed.hurl",
+      "035-rn03-waitlisted.hurl",
+      "036-rn03-event-full.hurl",
+      "132-conv-availability-304.hurl"
+    ],
+    "RN-04": [
+      "036-rn03-event-full.hurl",
+      "037-rn04-invariants.hurl"
+    ],
+    "RN-05": [
+      "024-error-precedence.hurl",
+      "038-rn05-replay.hurl",
+      "039-rn05-recorded-statuses.hurl"
+    ],
+    "RN-06": [
+      "040-rn06-promotion-fifo.hurl",
+      "041-rn06-skip-if-not-fits.hurl",
+      "042-rn06-capacity-raise.hurl",
+      "043-rn06-cancel-waitlisted.hurl",
+      "101-rn12-audit-promotion.hurl"
+    ],
+    "RN-07": [
+      "039-rn05-recorded-statuses.hurl",
+      "040-rn06-promotion-fifo.hurl",
+      "043-rn06-cancel-waitlisted.hurl",
+      "050-rn07-member-cancel.hurl",
+      "051-rn07-window-closed.hurl"
+    ],
+    "RN-08": [
+      "033-rn02-booking-exists.hurl",
+      "060-rn08-check-in.hurl",
+      "061-rn08-window-closed.hurl"
+    ],
+    "RN-09": [
+      "024-error-precedence.hurl",
+      "042-rn06-capacity-raise.hurl",
+      "070-rn09-if-match.hurl",
+      "071-rn09-capacity-below-taken.hurl",
+      "072-rn09-not-editable.hurl",
+      "073-rn09-start-end.hurl",
+      "074-rn09-if-match-other-resources.hurl"
+    ],
+    "RN-10": [
+      "072-rn09-not-editable.hurl",
+      "080-rn10-cancel-event.hurl",
+      "081-rn10-checked-in-kept.hurl"
+    ],
+    "RN-11": [
+      "020-tenancy-rn11-org.hurl",
+      "021-tenancy-rn11-resources.hurl",
+      "022-roles-member.hurl",
+      "050-rn07-member-cancel.hurl"
+    ],
+    "RN-12": [
+      "032-rn01-publish.hurl",
+      "070-rn09-if-match.hurl",
+      "100-rn12-audit-create.hurl",
+      "101-rn12-audit-promotion.hurl",
+      "160-conv-webhooks-api.hurl",
+      "170-conv-members.hurl",
+      "180-conv-orgs-venues.hurl"
+    ],
+    "RN-13": [
+      "110-rn13-csv.hurl",
+      "111-rn13-ical.hurl"
+    ],
+    "RN-14": [
+      "120-rn14-i18n.hurl"
+    ]
+  },
+  "layers": [
+    {
+      "layer": "acceptance",
+      "passed": 54,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 9.86,
+      "extra": {
+        "files": 54,
+        "assertions": 1417,
+        "exitCode": 0
+      },
+      "cases": [
+        {
+          "id": "HURL-001",
+          "name": ".aforo-spec\\conformance\\hurl\\000-smoke-operational.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.067
+        },
+        {
+          "id": "HURL-002",
+          "name": ".aforo-spec\\conformance\\hurl\\001-test-fingerprint.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.051
+        },
+        {
+          "id": "HURL-003",
+          "name": ".aforo-spec\\conformance\\hurl\\002-test-reset-discards.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.195
+        },
+        {
+          "id": "HURL-004",
+          "name": ".aforo-spec\\conformance\\hurl\\010-auth-register.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.202
+        },
+        {
+          "id": "HURL-005",
+          "name": ".aforo-spec\\conformance\\hurl\\011-auth-login.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.172
+        },
+        {
+          "id": "HURL-006",
+          "name": ".aforo-spec\\conformance\\hurl\\012-auth-refresh-rotation.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.107
+        },
+        {
+          "id": "HURL-007",
+          "name": ".aforo-spec\\conformance\\hurl\\013-auth-logout.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.075
+        },
+        {
+          "id": "HURL-008",
+          "name": ".aforo-spec\\conformance\\hurl\\014-auth-jwt-rejected.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.062
+        },
+        {
+          "id": "HURL-009",
+          "name": ".aforo-spec\\conformance\\hurl\\020-tenancy-rn11-org.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.073
+        },
+        {
+          "id": "HURL-010",
+          "name": ".aforo-spec\\conformance\\hurl\\021-tenancy-rn11-resources.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.097
+        },
+        {
+          "id": "HURL-011",
+          "name": ".aforo-spec\\conformance\\hurl\\022-roles-member.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.087
+        },
+        {
+          "id": "HURL-012",
+          "name": ".aforo-spec\\conformance\\hurl\\023-roles-staff.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.077
+        },
+        {
+          "id": "HURL-013",
+          "name": ".aforo-spec\\conformance\\hurl\\024-error-precedence.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.116
+        },
+        {
+          "id": "HURL-014",
+          "name": ".aforo-spec\\conformance\\hurl\\030-rn01-draft.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.171
+        },
+        {
+          "id": "HURL-015",
+          "name": ".aforo-spec\\conformance\\hurl\\031-rn01-cancelled-finished.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.161
+        },
+        {
+          "id": "HURL-016",
+          "name": ".aforo-spec\\conformance\\hurl\\032-rn01-publish.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.236
+        },
+        {
+          "id": "HURL-017",
+          "name": ".aforo-spec\\conformance\\hurl\\033-rn02-booking-exists.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.247
+        },
+        {
+          "id": "HURL-018",
+          "name": ".aforo-spec\\conformance\\hurl\\034-rn03-confirmed.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.078
+        },
+        {
+          "id": "HURL-019",
+          "name": ".aforo-spec\\conformance\\hurl\\035-rn03-waitlisted.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.096
+        },
+        {
+          "id": "HURL-020",
+          "name": ".aforo-spec\\conformance\\hurl\\036-rn03-event-full.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.189
+        },
+        {
+          "id": "HURL-021",
+          "name": ".aforo-spec\\conformance\\hurl\\037-rn04-invariants.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.156
+        },
+        {
+          "id": "HURL-022",
+          "name": ".aforo-spec\\conformance\\hurl\\038-rn05-replay.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.155
+        },
+        {
+          "id": "HURL-023",
+          "name": ".aforo-spec\\conformance\\hurl\\039-rn05-recorded-statuses.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.245
+        },
+        {
+          "id": "HURL-024",
+          "name": ".aforo-spec\\conformance\\hurl\\040-rn06-promotion-fifo.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.14
+        },
+        {
+          "id": "HURL-025",
+          "name": ".aforo-spec\\conformance\\hurl\\041-rn06-skip-if-not-fits.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.329
+        },
+        {
+          "id": "HURL-026",
+          "name": ".aforo-spec\\conformance\\hurl\\042-rn06-capacity-raise.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.15
+        },
+        {
+          "id": "HURL-027",
+          "name": ".aforo-spec\\conformance\\hurl\\043-rn06-cancel-waitlisted.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.162
+        },
+        {
+          "id": "HURL-028",
+          "name": ".aforo-spec\\conformance\\hurl\\050-rn07-member-cancel.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.134
+        },
+        {
+          "id": "HURL-029",
+          "name": ".aforo-spec\\conformance\\hurl\\051-rn07-window-closed.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.275
+        },
+        {
+          "id": "HURL-030",
+          "name": ".aforo-spec\\conformance\\hurl\\060-rn08-check-in.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.234
+        },
+        {
+          "id": "HURL-031",
+          "name": ".aforo-spec\\conformance\\hurl\\061-rn08-window-closed.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.195
+        },
+        {
+          "id": "HURL-032",
+          "name": ".aforo-spec\\conformance\\hurl\\070-rn09-if-match.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.131
+        },
+        {
+          "id": "HURL-033",
+          "name": ".aforo-spec\\conformance\\hurl\\071-rn09-capacity-below-taken.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.115
+        },
+        {
+          "id": "HURL-034",
+          "name": ".aforo-spec\\conformance\\hurl\\072-rn09-not-editable.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.147
+        },
+        {
+          "id": "HURL-035",
+          "name": ".aforo-spec\\conformance\\hurl\\073-rn09-start-end.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.107
+        },
+        {
+          "id": "HURL-036",
+          "name": ".aforo-spec\\conformance\\hurl\\074-rn09-if-match-other-resources.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.139
+        },
+        {
+          "id": "HURL-037",
+          "name": ".aforo-spec\\conformance\\hurl\\080-rn10-cancel-event.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.199
+        },
+        {
+          "id": "HURL-038",
+          "name": ".aforo-spec\\conformance\\hurl\\081-rn10-checked-in-kept.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.24
+        },
+        {
+          "id": "HURL-039",
+          "name": ".aforo-spec\\conformance\\hurl\\100-rn12-audit-create.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.179
+        },
+        {
+          "id": "HURL-040",
+          "name": ".aforo-spec\\conformance\\hurl\\101-rn12-audit-promotion.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.143
+        },
+        {
+          "id": "HURL-041",
+          "name": ".aforo-spec\\conformance\\hurl\\110-rn13-csv.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.131
+        },
+        {
+          "id": "HURL-042",
+          "name": ".aforo-spec\\conformance\\hurl\\111-rn13-ical.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.11
+        },
+        {
+          "id": "HURL-043",
+          "name": ".aforo-spec\\conformance\\hurl\\120-rn14-i18n.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.128
+        },
+        {
+          "id": "HURL-044",
+          "name": ".aforo-spec\\conformance\\hurl\\121-problem-shape.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.158
+        },
+        {
+          "id": "HURL-045",
+          "name": ".aforo-spec\\conformance\\hurl\\130-conv-pagination.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.152
+        },
+        {
+          "id": "HURL-046",
+          "name": ".aforo-spec\\conformance\\hurl\\131-conv-etag.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.127
+        },
+        {
+          "id": "HURL-047",
+          "name": ".aforo-spec\\conformance\\hurl\\132-conv-availability-304.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.132
+        },
+        {
+          "id": "HURL-048",
+          "name": ".aforo-spec\\conformance\\hurl\\140-conv-request-id.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.112
+        },
+        {
+          "id": "HURL-049",
+          "name": ".aforo-spec\\conformance\\hurl\\150-conv-rate-limit-login.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.61
+        },
+        {
+          "id": "HURL-050",
+          "name": ".aforo-spec\\conformance\\hurl\\160-conv-webhooks-api.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.18
+        },
+        {
+          "id": "HURL-051",
+          "name": ".aforo-spec\\conformance\\hurl\\170-conv-members.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.148
+        },
+        {
+          "id": "HURL-052",
+          "name": ".aforo-spec\\conformance\\hurl\\180-conv-orgs-venues.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.191
+        },
+        {
+          "id": "HURL-053",
+          "name": ".aforo-spec\\conformance\\hurl\\190-conv-events-list-time.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.145
+        },
+        {
+          "id": "HURL-054",
+          "name": ".aforo-spec\\conformance\\hurl\\191-conv-method-not-allowed.hurl",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.093
+        }
+      ]
+    },
+    {
+      "layer": "security",
+      "passed": 135,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 2.22,
+      "extra": {
+        "roleMatrix": {
+          "org": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "venues": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "venue": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "events": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "event": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "draft": {
+            "member": 404,
+            "staff": 200,
+            "owner": 200
+          },
+          "availability": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "event-bookings": {
+            "member": 403,
+            "staff": 200,
+            "owner": 200
+          },
+          "csv": {
+            "member": 403,
+            "staff": 200,
+            "owner": 200
+          },
+          "other-booking": {
+            "member": 404,
+            "staff": 200,
+            "owner": 200
+          },
+          "my-bookings": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "members": {
+            "member": 403,
+            "staff": 200,
+            "owner": 200
+          },
+          "member": {
+            "member": 200,
+            "staff": 200,
+            "owner": 200
+          },
+          "webhooks": {
+            "member": 403,
+            "staff": 403,
+            "owner": 200
+          },
+          "webhook": {
+            "member": 403,
+            "staff": 403,
+            "owner": 200
+          },
+          "deliveries": {
+            "member": 403,
+            "staff": 403,
+            "owner": 200
+          },
+          "audit": {
+            "member": 403,
+            "staff": 403,
+            "owner": 200
+          },
+          "create-venue": {
+            "member": 403,
+            "staff": 403,
+            "owner": 201
+          },
+          "create-event": {
+            "member": 403,
+            "staff": 403,
+            "owner": 201
+          },
+          "calendar-token": {
+            "member": 403,
+            "staff": 403,
+            "owner": 201
+          },
+          "patch-venue": {
+            "member": 403,
+            "staff": 403,
+            "owner": 428
+          },
+          "delete-member": {
+            "member": 403,
+            "staff": 403,
+            "owner": 428
+          },
+          "create-webhook": {
+            "member": 403,
+            "staff": 403
+          },
+          "delete-webhook": {
+            "member": 403,
+            "staff": 403,
+            "owner": 428
+          },
+          "redeliver": {
+            "member": 404,
+            "staff": 404,
+            "owner": 404
+          },
+          "revoke-calendar": {
+            "member": 404,
+            "staff": 404,
+            "owner": 404
+          },
+          "check-in": {
+            "member": 404,
+            "staff": 409,
+            "owner": 409
+          },
+          "cancel-event": {
+            "member": 403,
+            "staff": 403
+          },
+          "publish": {
+            "member": 404,
+            "staff": 403
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "SEC-ROLE-org-member",
+          "name": "member GET org -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-org-staff",
+          "name": "staff GET org -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-org-owner",
+          "name": "owner GET org -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venues-member",
+          "name": "member GET venues -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venues-staff",
+          "name": "staff GET venues -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venues-owner",
+          "name": "owner GET venues -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venue-member",
+          "name": "member GET venue -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venue-staff",
+          "name": "staff GET venue -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-venue-owner",
+          "name": "owner GET venue -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-events-member",
+          "name": "member GET events -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-events-staff",
+          "name": "staff GET events -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-events-owner",
+          "name": "owner GET events -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-member",
+          "name": "member GET event -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-staff",
+          "name": "staff GET event -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-owner",
+          "name": "owner GET event -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-draft-member",
+          "name": "member GET draft -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-draft-staff",
+          "name": "staff GET draft -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-draft-owner",
+          "name": "owner GET draft -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-availability-member",
+          "name": "member GET availability -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-availability-staff",
+          "name": "staff GET availability -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-availability-owner",
+          "name": "owner GET availability -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-bookings-member",
+          "name": "member GET event-bookings -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-bookings-staff",
+          "name": "staff GET event-bookings -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-event-bookings-owner",
+          "name": "owner GET event-bookings -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-csv-member",
+          "name": "member GET csv -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-csv-staff",
+          "name": "staff GET csv -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-csv-owner",
+          "name": "owner GET csv -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-other-booking-member",
+          "name": "member GET other-booking -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-other-booking-staff",
+          "name": "staff GET other-booking -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-other-booking-owner",
+          "name": "owner GET other-booking -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-my-bookings-member",
+          "name": "member GET my-bookings -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-my-bookings-staff",
+          "name": "staff GET my-bookings -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-my-bookings-owner",
+          "name": "owner GET my-bookings -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-members-member",
+          "name": "member GET members -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-members-staff",
+          "name": "staff GET members -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-members-owner",
+          "name": "owner GET members -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-member-member",
+          "name": "member GET member -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-member-staff",
+          "name": "staff GET member -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-member-owner",
+          "name": "owner GET member -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhooks-member",
+          "name": "member GET webhooks -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhooks-staff",
+          "name": "staff GET webhooks -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhooks-owner",
+          "name": "owner GET webhooks -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhook-member",
+          "name": "member GET webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhook-staff",
+          "name": "staff GET webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-webhook-owner",
+          "name": "owner GET webhook -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-deliveries-member",
+          "name": "member GET deliveries -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-deliveries-staff",
+          "name": "staff GET deliveries -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-deliveries-owner",
+          "name": "owner GET deliveries -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-audit-member",
+          "name": "member GET audit -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-audit-staff",
+          "name": "staff GET audit -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-audit-owner",
+          "name": "owner GET audit -> 200",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-venue-member",
+          "name": "member POST create-venue -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-venue-staff",
+          "name": "staff POST create-venue -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-venue-owner",
+          "name": "owner POST create-venue -> 201",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-event-member",
+          "name": "member POST create-event -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-event-staff",
+          "name": "staff POST create-event -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-event-owner",
+          "name": "owner POST create-event -> 201",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-calendar-token-member",
+          "name": "member POST calendar-token -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-calendar-token-staff",
+          "name": "staff POST calendar-token -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-calendar-token-owner",
+          "name": "owner POST calendar-token -> 201",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-patch-venue-member",
+          "name": "member PATCH patch-venue -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-patch-venue-staff",
+          "name": "staff PATCH patch-venue -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-patch-venue-owner",
+          "name": "owner PATCH patch-venue -> 428",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-member-member",
+          "name": "member DELETE delete-member -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-member-staff",
+          "name": "staff DELETE delete-member -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-member-owner",
+          "name": "owner DELETE delete-member -> 428",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-webhook-member",
+          "name": "member POST create-webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-create-webhook-staff",
+          "name": "staff POST create-webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-webhook-member",
+          "name": "member DELETE delete-webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-webhook-staff",
+          "name": "staff DELETE delete-webhook -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-delete-webhook-owner",
+          "name": "owner DELETE delete-webhook -> 428",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-redeliver-member",
+          "name": "member POST redeliver -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-redeliver-staff",
+          "name": "staff POST redeliver -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-redeliver-owner",
+          "name": "owner POST redeliver -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-revoke-calendar-member",
+          "name": "member DELETE revoke-calendar -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-revoke-calendar-staff",
+          "name": "staff DELETE revoke-calendar -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-revoke-calendar-owner",
+          "name": "owner DELETE revoke-calendar -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-check-in-member",
+          "name": "member POST check-in -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-check-in-staff",
+          "name": "staff POST check-in -> 409",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-check-in-owner",
+          "name": "owner POST check-in -> 409",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-cancel-event-member",
+          "name": "member POST cancel-event -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-cancel-event-staff",
+          "name": "staff POST cancel-event -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-publish-member",
+          "name": "member POST publish -> 404",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-ROLE-publish-staff",
+          "name": "staff POST publish -> 403",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-org",
+          "name": "other tenant's owner GET org -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-venues",
+          "name": "other tenant's owner GET venues -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-venue",
+          "name": "other tenant's owner GET venue -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-events",
+          "name": "other tenant's owner GET events -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-event",
+          "name": "other tenant's owner GET event -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-draft",
+          "name": "other tenant's owner GET draft -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-availability",
+          "name": "other tenant's owner GET availability -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-event-bookings",
+          "name": "other tenant's owner GET event-bookings -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-csv",
+          "name": "other tenant's owner GET csv -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-other-booking",
+          "name": "other tenant's owner GET other-booking -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-my-bookings",
+          "name": "other tenant's owner GET my-bookings -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-members",
+          "name": "other tenant's owner GET members -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-member",
+          "name": "other tenant's owner GET member -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-webhooks",
+          "name": "other tenant's owner GET webhooks -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-webhook",
+          "name": "other tenant's owner GET webhook -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-deliveries",
+          "name": "other tenant's owner GET deliveries -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-audit",
+          "name": "other tenant's owner GET audit -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-create-venue",
+          "name": "other tenant's owner POST create-venue -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-create-event",
+          "name": "other tenant's owner POST create-event -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-calendar-token",
+          "name": "other tenant's owner POST calendar-token -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-patch-venue",
+          "name": "other tenant's owner PATCH patch-venue -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-delete-member",
+          "name": "other tenant's owner DELETE delete-member -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-create-webhook",
+          "name": "other tenant's owner POST create-webhook -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-delete-webhook",
+          "name": "other tenant's owner DELETE delete-webhook -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-redeliver",
+          "name": "other tenant's owner POST redeliver -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-revoke-calendar",
+          "name": "other tenant's owner DELETE revoke-calendar -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-check-in",
+          "name": "other tenant's owner POST check-in -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-cancel-event",
+          "name": "other tenant's owner POST cancel-event -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-publish",
+          "name": "other tenant's owner POST publish -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-mixed-event",
+          "name": "own org path with a foreign event id -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-mixed-venue",
+          "name": "own org path with a foreign venue id -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-mixed-booking",
+          "name": "own org path with a foreign booking id -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-mixed-webhook",
+          "name": "own org path with a foreign webhook id -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TENANT-mixed-member",
+          "name": "own org path with a foreign member id -> 404 (RN-11)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-REFRESH-REUSE",
+          "name": "reusing a rotated refresh token revokes the family",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.061
+        },
+        {
+          "id": "SEC-JWT-none",
+          "name": "JWT forged with none is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-HS256-jwk",
+          "name": "JWT forged with HS256-jwk is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-HS256-pem",
+          "name": "JWT forged with HS256-pem is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-HS256-der",
+          "name": "JWT forged with HS256-der is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-tampered",
+          "name": "JWT forged with tampered is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-foreign-key-valid-kid",
+          "name": "JWT forged with foreign-key-valid-kid is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-foreign-key-unknown-kid",
+          "name": "JWT forged with foreign-key-unknown-kid is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-jwk-header",
+          "name": "JWT forged with jwk-header is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-jku-header",
+          "name": "JWT forged with jku-header is rejected with 401",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-JWT-valid",
+          "name": "the untouched token still works",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-CSV-prefixes",
+          "name": "CSV cells starting with + - @ TAB CR are quoted (RN-13)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.376
+        },
+        {
+          "id": "SEC-IDEMPOTENCY-scope",
+          "name": "Idempotency-Key is scoped per user (RN-05)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.111
+        },
+        {
+          "id": "SEC-RATE-user",
+          "name": "the 121st request of a user in a minute gets 429",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.551
+        },
+        {
+          "id": "SEC-TESTMODE-reset",
+          "name": "POST /__test__/reset answers 404 without AFORO_TEST_MODE",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TESTMODE-fingerprint",
+          "name": "GET /__test__/fingerprint answers 404 without AFORO_TEST_MODE",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "SEC-TESTMODE-users",
+          "name": "POST /__test__/users answers 404 without AFORO_TEST_MODE",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "layer": "webhooks",
+      "passed": 5,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 0.87,
+      "extra": {},
+      "cases": [
+        {
+          "id": "WH-01",
+          "name": "booking.confirmed arrives within 10 s, signed, schema-valid",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.007
+        },
+        {
+          "id": "WH-02",
+          "name": "deliveries for one resource arrive in commit order",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "WH-03",
+          "name": "delivery log lists succeeded deliveries",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "WH-04",
+          "name": "a 500 schedules a retry; redeliver re-attempts the same delivery",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.066
+        },
+        {
+          "id": "WH-05",
+          "name": "cancelling an event sends one booking.cancelled per active booking and one event.cancelled (RN-10)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.643
+        }
+      ]
+    },
+    {
+      "layer": "race",
+      "passed": 5,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 10.57,
+      "extra": {
+        "profile": {
+          "clients": 300,
+          "capacity": 50,
+          "replays": 20,
+          "cancellations": 40
+        },
+        "rn04_outcomes": {
+          "201:confirmed": 50,
+          "409:event-full": 225,
+          "201:waitlisted": 25
+        }
+      },
+      "cases": [
+        {
+          "id": "RACE-01",
+          "name": "300 clients on 50 seats: exact confirmed/waitlisted/full split (RN-04)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "RACE-02",
+          "name": "availability read-back matches and waitlist positions are unique 1..cap (RN-03/RN-04)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.007
+        },
+        {
+          "id": "RACE-03",
+          "name": "20 concurrent replays of one Idempotency-Key create one booking (RN-05)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "RACE-04",
+          "name": "one user with concurrent different keys gets exactly one active booking (RN-02)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.0
+        },
+        {
+          "id": "RACE-05",
+          "name": "40 simultaneous cancellations promote the waitlist exactly (RN-06)",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.013
+        }
+      ]
+    },
+    {
+      "layer": "contract",
+      "passed": 47,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 328.55,
+      "extra": {
+        "exitCode": 0,
+        "maxExamples": 500
+      },
+      "cases": [
+        {
+          "id": "ST-001",
+          "name": "POST /api/v1/auth/login",
+          "ok": true,
+          "detail": "",
+          "seconds": 4.330505
+        },
+        {
+          "id": "ST-002",
+          "name": "POST /api/v1/auth/logout",
+          "ok": true,
+          "detail": "",
+          "seconds": 7.906581
+        },
+        {
+          "id": "ST-003",
+          "name": "POST /api/v1/auth/refresh",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.459796
+        },
+        {
+          "id": "ST-004",
+          "name": "POST /api/v1/auth/register",
+          "ok": true,
+          "detail": "",
+          "seconds": 8.428979
+        },
+        {
+          "id": "ST-005",
+          "name": "POST /api/v1/orgs",
+          "ok": true,
+          "detail": "",
+          "seconds": 10.78979
+        },
+        {
+          "id": "ST-006",
+          "name": "GET /.well-known/jwks.json",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.025157
+        },
+        {
+          "id": "ST-007",
+          "name": "GET /api/v1/me",
+          "ok": true,
+          "detail": "",
+          "seconds": 3.147823
+        },
+        {
+          "id": "ST-008",
+          "name": "GET /api/v1/orgs",
+          "ok": true,
+          "detail": "",
+          "seconds": 3.49946
+        },
+        {
+          "id": "ST-009",
+          "name": "GET /healthz",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.024146
+        },
+        {
+          "id": "ST-010",
+          "name": "GET /metrics",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.029479
+        },
+        {
+          "id": "ST-011",
+          "name": "GET /openapi.json",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.027194
+        },
+        {
+          "id": "ST-012",
+          "name": "GET /readyz",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.027124
+        },
+        {
+          "id": "ST-013",
+          "name": "GET /api/v1/orgs/{orgId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 4.928372
+        },
+        {
+          "id": "ST-014",
+          "name": "POST /api/v1/orgs/{orgId}/calendar-tokens",
+          "ok": true,
+          "detail": "",
+          "seconds": 7.013393
+        },
+        {
+          "id": "ST-015",
+          "name": "POST /api/v1/orgs/{orgId}/members",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.098206
+        },
+        {
+          "id": "ST-016",
+          "name": "POST /api/v1/orgs/{orgId}/venues",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.87291
+        },
+        {
+          "id": "ST-017",
+          "name": "POST /api/v1/orgs/{orgId}/webhooks",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.221764
+        },
+        {
+          "id": "ST-018",
+          "name": "GET /api/v1/orgs/{orgId}/audit",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.068543
+        },
+        {
+          "id": "ST-019",
+          "name": "GET /api/v1/orgs/{orgId}/calendar.ics",
+          "ok": true,
+          "detail": "",
+          "seconds": 4.450233
+        },
+        {
+          "id": "ST-020",
+          "name": "GET /api/v1/orgs/{orgId}/me/bookings",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.844495
+        },
+        {
+          "id": "ST-021",
+          "name": "GET /api/v1/orgs/{orgId}/members",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.360709
+        },
+        {
+          "id": "ST-022",
+          "name": "GET /api/v1/orgs/{orgId}/venues",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.621155
+        },
+        {
+          "id": "ST-023",
+          "name": "GET /api/v1/orgs/{orgId}/webhooks",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.414883
+        },
+        {
+          "id": "ST-024",
+          "name": "GET /api/v1/orgs/{orgId}/webhooks/{webhookId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.441755
+        },
+        {
+          "id": "ST-025",
+          "name": "DELETE /api/v1/orgs/{orgId}/calendar-tokens/{tokenId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.012342
+        },
+        {
+          "id": "ST-026",
+          "name": "DELETE /api/v1/orgs/{orgId}/webhooks/{webhookId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.787817
+        },
+        {
+          "id": "ST-027",
+          "name": "GET /api/v1/orgs/{orgId}/webhooks/{webhookId}/deliveries",
+          "ok": true,
+          "detail": "",
+          "seconds": 7.936416
+        },
+        {
+          "id": "ST-028",
+          "name": "POST /api/v1/orgs/{orgId}/webhooks/{webhookId}/deliveries/{deliveryId}/redeliver",
+          "ok": true,
+          "detail": "",
+          "seconds": 11.981136
+        },
+        {
+          "id": "ST-029",
+          "name": "POST /api/v1/orgs/{orgId}/bookings/{bookingId}/cancel",
+          "ok": true,
+          "detail": "",
+          "seconds": 8.462758
+        },
+        {
+          "id": "ST-030",
+          "name": "POST /api/v1/orgs/{orgId}/bookings/{bookingId}/check-in",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.109918
+        },
+        {
+          "id": "ST-031",
+          "name": "POST /api/v1/orgs/{orgId}/events",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.555274
+        },
+        {
+          "id": "ST-032",
+          "name": "POST /api/v1/orgs/{orgId}/events/{eventId}/bookings",
+          "ok": true,
+          "detail": "",
+          "seconds": 11.358964
+        },
+        {
+          "id": "ST-033",
+          "name": "POST /api/v1/orgs/{orgId}/events/{eventId}/cancel",
+          "ok": true,
+          "detail": "",
+          "seconds": 10.199802
+        },
+        {
+          "id": "ST-034",
+          "name": "POST /api/v1/orgs/{orgId}/events/{eventId}/publish",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.074209
+        },
+        {
+          "id": "ST-035",
+          "name": "GET /api/v1/orgs/{orgId}/bookings/{bookingId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 4.739653
+        },
+        {
+          "id": "ST-036",
+          "name": "GET /api/v1/orgs/{orgId}/events",
+          "ok": true,
+          "detail": "",
+          "seconds": 9.372691
+        },
+        {
+          "id": "ST-037",
+          "name": "GET /api/v1/orgs/{orgId}/events/{eventId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 8.437841
+        },
+        {
+          "id": "ST-038",
+          "name": "GET /api/v1/orgs/{orgId}/events/{eventId}/availability",
+          "ok": true,
+          "detail": "",
+          "seconds": 8.508577
+        },
+        {
+          "id": "ST-039",
+          "name": "GET /api/v1/orgs/{orgId}/events/{eventId}/bookings",
+          "ok": true,
+          "detail": "",
+          "seconds": 16.838472
+        },
+        {
+          "id": "ST-040",
+          "name": "GET /api/v1/orgs/{orgId}/events/{eventId}/bookings.csv",
+          "ok": true,
+          "detail": "",
+          "seconds": 21.143596
+        },
+        {
+          "id": "ST-041",
+          "name": "GET /api/v1/orgs/{orgId}/members/{userId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.162378
+        },
+        {
+          "id": "ST-042",
+          "name": "GET /api/v1/orgs/{orgId}/venues/{venueId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 7.710338
+        },
+        {
+          "id": "ST-043",
+          "name": "PATCH /api/v1/orgs/{orgId}/events/{eventId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 13.414098
+        },
+        {
+          "id": "ST-044",
+          "name": "PATCH /api/v1/orgs/{orgId}/members/{userId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 6.708965
+        },
+        {
+          "id": "ST-045",
+          "name": "PATCH /api/v1/orgs/{orgId}/venues/{venueId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 12.525403
+        },
+        {
+          "id": "ST-046",
+          "name": "DELETE /api/v1/orgs/{orgId}/members/{userId}",
+          "ok": true,
+          "detail": "",
+          "seconds": 5.725342
+        },
+        {
+          "id": "ST-047",
+          "name": "Stateful tests",
+          "ok": true,
+          "detail": "",
+          "seconds": 8.206228
+        }
+      ]
+    },
+    {
+      "layer": "newman",
+      "passed": 98,
+      "failed": 0,
+      "skipped": [],
+      "seconds": 7.16,
+      "extra": {},
+      "cases": [
+        {
+          "id": "NEWMAN-001",
+          "name": "status is documented [204, 404]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.052
+        },
+        {
+          "id": "NEWMAN-002",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.052
+        },
+        {
+          "id": "NEWMAN-003",
+          "name": "status is documented [201, 404, 409, 422]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-004",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-005",
+          "name": "status is documented [200, 404]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-006",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-007",
+          "name": "status is documented [200]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-008",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-009",
+          "name": "status is documented [200, 503]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-010",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-011",
+          "name": "status is documented [200]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.006
+        },
+        {
+          "id": "NEWMAN-012",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.006
+        },
+        {
+          "id": "NEWMAN-013",
+          "name": "status is documented [200]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-014",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-015",
+          "name": "status is documented [200]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-016",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-017",
+          "name": "status is documented [200, 400, 401, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.028
+        },
+        {
+          "id": "NEWMAN-018",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.028
+        },
+        {
+          "id": "NEWMAN-019",
+          "name": "status is documented [201, 400, 409, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.027
+        },
+        {
+          "id": "NEWMAN-020",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.027
+        },
+        {
+          "id": "NEWMAN-021",
+          "name": "status is documented [200, 400, 401, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-022",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-023",
+          "name": "status is documented [204, 400, 401, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-024",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-025",
+          "name": "status is documented [200, 401, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-026",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-027",
+          "name": "status is documented [200, 400, 401, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-028",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-029",
+          "name": "status is documented [201, 400, 401, 409, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-030",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-031",
+          "name": "status is documented [200, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-032",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-033",
+          "name": "status is documented [200, 400, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-034",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-035",
+          "name": "status is documented [201, 400, 401, 403, 404, 409, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-036",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-037",
+          "name": "status is documented [200, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-038",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-039",
+          "name": "status is documented [200, 400, 401, 403, 404, 409, 412, 413, 422, 428, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-040",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-041",
+          "name": "status is documented [204, 400, 401, 403, 404, 409, 412, 428, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-042",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-043",
+          "name": "status is documented [200, 400, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-044",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-045",
+          "name": "status is documented [201, 400, 401, 403, 404, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-046",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-047",
+          "name": "status is documented [200, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-048",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-049",
+          "name": "status is documented [200, 400, 401, 403, 404, 412, 413, 422, 428, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-050",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-051",
+          "name": "status is documented [200, 400, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-052",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-053",
+          "name": "status is documented [201, 400, 401, 403, 404, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-054",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-055",
+          "name": "status is documented [200, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-056",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-057",
+          "name": "status is documented [200, 400, 401, 403, 404, 409, 412, 413, 422, 428, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-058",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-059",
+          "name": "status is documented [200, 401, 403, 404, 409, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-060",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-061",
+          "name": "status is documented [200, 304, 400, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-062",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-063",
+          "name": "status is documented [200, 401, 403, 404, 409, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-064",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-065",
+          "name": "status is documented [200, 400, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-066",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-067",
+          "name": "status is documented [201, 400, 401, 404, 409, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-068",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-069",
+          "name": "status is documented [200, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-070",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.005
+        },
+        {
+          "id": "NEWMAN-071",
+          "name": "status is documented [200, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-072",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-073",
+          "name": "status is documented [200, 401, 404, 409, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-074",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-075",
+          "name": "status is documented [200, 401, 403, 404, 409, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-076",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-077",
+          "name": "status is documented [200, 400, 401, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-078",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-079",
+          "name": "status is documented [201, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-080",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-081",
+          "name": "status is documented [200, 404]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-082",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-083",
+          "name": "status is documented [204, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-084",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-085",
+          "name": "status is documented [200, 400, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-086",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-087",
+          "name": "status is documented [201, 400, 401, 403, 404, 413, 422, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-088",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-089",
+          "name": "status is documented [200, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-090",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-091",
+          "name": "status is documented [200, 400, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-092",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-093",
+          "name": "status is documented [202, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-094",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.002
+        },
+        {
+          "id": "NEWMAN-095",
+          "name": "status is documented [204, 400, 401, 403, 404, 412, 428, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-096",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.003
+        },
+        {
+          "id": "NEWMAN-097",
+          "name": "status is documented [200, 400, 401, 403, 404, 429]",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        },
+        {
+          "id": "NEWMAN-098",
+          "name": "no server error",
+          "ok": true,
+          "detail": "",
+          "seconds": 0.004
+        }
+      ]
+    }
+  ]
+}

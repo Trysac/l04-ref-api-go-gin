@@ -1,0 +1,9 @@
+# gitleaks config: default rules plus a path allow-list for synthetic test fixtures.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Embedded copy of the Aforo seed (synthetic webhook secrets, documented demo password)"
+paths = [
+  '''internal/contract/files/seed-v1\.json''',
+]

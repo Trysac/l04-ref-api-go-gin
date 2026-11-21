@@ -1,0 +1,46 @@
+-- name: InsertRefreshToken :exec
+INSERT INTO refresh_tokens (token_hash, user_id, family_id, expires_at) VALUES (@token_hash, @user_id, @family_id, @expires_at);
+
+-- name: GetRefreshToken :one
+SELECT * FROM refresh_tokens WHERE token_hash = @token_hash;
+
+-- name: MarkRefreshUsed :exec
+UPDATE refresh_tokens SET used = 1 WHERE token_hash = @token_hash;
+
+-- name: RevokeFamily :exec
+INSERT INTO revoked_families (family_id) VALUES (@family_id) ON CONFLICT DO NOTHING;
+
+-- name: FamilyRevoked :one
+SELECT EXISTS (SELECT 1 FROM revoked_families WHERE family_id = @family_id) AS revoked;
+
+-- name: GetIdempotency :one
+SELECT * FROM idempotency_records WHERE user_id = @user_id AND idem_key = @idem_key;
+
+-- name: DeleteIdempotency :exec
+DELETE FROM idempotency_records WHERE user_id = @user_id AND idem_key = @idem_key;
+
+-- name: InsertIdempotency :exec
+INSERT INTO idempotency_records (user_id, idem_key, body_hash, status, response_body,
+                                 content_language, location, expires_at)
+VALUES (@user_id, @idem_key, @body_hash, @status, @response_body, @content_language, @location,
+        @expires_at);
+
+-- name: InsertAudit :exec
+INSERT INTO audit_entries (id, org_id, at, actor_id, action, resource_type, resource_id, patch, trace_id)
+VALUES (@id, @org_id, @at, @actor_id, @action, @resource_type, @resource_id, @patch, @trace_id);
+
+-- name: ListAudit :many
+SELECT * FROM audit_entries
+WHERE org_id = @org_id
+  AND (CAST(sqlc.narg(resource_type) AS TEXT) IS NULL OR resource_type = sqlc.narg(resource_type))
+  AND (CAST(sqlc.narg(resource_id) AS TEXT) IS NULL OR resource_id = sqlc.narg(resource_id))
+ORDER BY seq DESC;
+
+-- name: InsertCalendarToken :exec
+INSERT INTO calendar_tokens (id, org_id, created_at) VALUES (@id, @org_id, @created_at);
+
+-- name: GetCalendarToken :one
+SELECT * FROM calendar_tokens WHERE id = @id;
+
+-- name: RevokeCalendarToken :exec
+UPDATE calendar_tokens SET revoked = 1 WHERE id = @id;
