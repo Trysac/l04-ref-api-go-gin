@@ -42,6 +42,11 @@ func ParseWire(s string) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
+	// An offset can move year 0000 or 9999 out of the four-digit range in UTC, which the wire
+	// format cannot write back (found by FuzzParseWire; Python datetime rejects it too).
+	if u := t.UTC(); u.Year() < 1 || u.Year() > 9999 {
+		return time.Time{}, false
+	}
 	return t.UTC(), true
 }
 
