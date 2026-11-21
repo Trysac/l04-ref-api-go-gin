@@ -2,4 +2,4 @@ schema: mirador.v1
 code: "L04"
 name: Aforo API Go Gin
 phase: F6
-phase_goal: "Released 1.0.1 (contract 1.1.0); publication and Docker phase wait on Miguel"
+phase_goal: "Released 1.1.0 (contract 2.0.0); publication and Docker phase wait on Miguel"

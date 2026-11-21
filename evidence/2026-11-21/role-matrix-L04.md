@@ -17,6 +17,9 @@
 | webhook | 403 | 403 | 200 |
 | deliveries | 403 | 403 | 200 |
 | audit | 403 | 403 | 200 |
+| invitations | 403 | 403 | 200 |
+| invite | 403 | 403 | 202 |
+| revoke-invitation | 404 | 404 | 404 |
 | create-venue | 403 | 403 | 201 |
 | create-event | 403 | 403 | 201 |
 | calendar-token | 403 | 403 | 201 |

@@ -6,6 +6,6 @@
 <rect x="190" y="36" width="360" height="22" fill="#2563eb" rx="3"/>
 <text x="556" y="52" font-family="sans-serif" font-size="12" fill="#111827">2.9 h</text>
 <text x="10" y="82" font-family="sans-serif" font-size="12" fill="#111827">F6</text>
-<rect x="190" y="66" width="83" height="22" fill="#16a34a" rx="3"/>
-<text x="279" y="82" font-family="sans-serif" font-size="12" fill="#111827">0.67 h</text>
+<rect x="190" y="66" width="186" height="22" fill="#16a34a" rx="3"/>
+<text x="382" y="82" font-family="sans-serif" font-size="12" fill="#111827">1.5 h</text>
 </svg>

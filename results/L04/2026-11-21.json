@@ -4,8 +4,8 @@
   "name": "Aforo API · Go / Gin",
   "kind": "api",
   "date": "2026-11-21",
-  "specVersion": "1.1.0",
-  "commit": "8d9151c",
+  "specVersion": "2.0.0",
+  "commit": "5e034a1",
   "runner": "local Windows 11, Intel Core Ultra 7, 32 GB, Go 1.27.4, SQLite single-writer local-lite + embedded miniredis (PostgreSQL 18 and Redis 8 pending Docker phase)",
   "runs": 1,
   "indicative": true,
@@ -13,7 +13,7 @@
   "adr": "docs/adr/0001-conditional-update.md",
   "conformance": {
     "hurlPassPct": 100.0,
-    "hurlTotal": 59,
+    "hurlTotal": 63,
     "schemathesisFailures": 0,
     "raceInvariantsExact": true,
     "zapHighAlerts": null,
@@ -21,9 +21,9 @@
     "e2ePassPct": null
   },
   "code": {
-    "coveragePct": 85.3
+    "coveragePct": 85.4
   },
-  "notes": "Contract 1.1.0 (L04 1.0.1). Full profile 350/350 on local-lite (0 skipped). ZAP, PostgreSQL 18, Redis 8, two replicas, -race and runtime metrics wait for the Docker phase. The factory block is the build of 1.0.0.",
+  "notes": "Contract 2.0.0 (L04 1.1.0, uniform invitations RN-15). Full profile 379/379 on local-lite (0 skipped). ZAP, PostgreSQL 18, Redis 8, two replicas, -race and runtime metrics wait for the Docker phase. The factory block is the build of 1.0.0.",
   "factory": {
     "schema": "factory-run.v1",
     "buildOrder": 2,

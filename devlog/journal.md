@@ -48,3 +48,19 @@
   port 29101 collided with L02's concurrent run (E009): suite runs must be serialized.
 - Full profile 350/350 on 8d9151c; result `results/L04/2026-11-21.json` regenerated from the
   evidence with the spec's `conformance_from_summary`. Released v1.0.1.
+
+## 2026-11-21 (session S003, contract 2.0.0)
+
+- Brought L04 to r1-aforo-spec 2.0.0 on `feat/spec-2.0` (issue #3, RN-15): `addMember` always
+  answers `202` with an `Invitation` and never reads the users table; a repeat while pending
+  returns the same invitation; new `invite` limit (20 per 600 s, every outcome counts) listed
+  with `user` in the RateLimit headers; owner list and revoke, invitee list and accept with the
+  RN-12 audit entries; migration `00003_invitations` (and `00002` in the PostgreSQL design).
+  New tests failed first (7 failing), then passed.
+- Errors: an edit script read and wrote Go files with the Windows default code page, so the
+  `§` it inserted became invalid UTF-8 (E010); a test reused a token after moving the business
+  clock 7 days ahead, past its expiry (E011); sqlc is not installed here, so the generated code
+  for the invitation queries was written in sqlc's style and the drift check skipped (E012).
+- Gate green (coverage 85.4 %, fast suite 273/273). Full profile 379/379 on 5e034a1, including
+  SEC-ENUM-01; result `results/L04/2026-11-21.json` regenerated from the evidence with the
+  spec's `conformance_from_summary`. Released v1.1.0.
