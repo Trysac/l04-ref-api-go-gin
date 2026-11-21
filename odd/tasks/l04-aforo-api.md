@@ -1,7 +1,7 @@
 # L04 Aforo API in Go / Gin
 
 Objective: Implement the full Aforo contract 1.0.0 in Go / Gin with one atomic conditional UPDATE, green on the shared conformance suite.
-Branch: `feat/api`
+Branch: `main`
 Delivery: direct merge to main after local `make ci` (protocol §2.1, no pull requests)
 Runner: `python scripts/run_ci.py ci`
 
@@ -29,9 +29,9 @@ Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (pie
 | T5 | Bookings with the conditional UPDATE, idempotency PG + Redis, waitlist, promotion | S3, S4 | inline | done | 0dc8360 |
 | T6 | Outbox dispatcher, webhooks, audit, CSV, iCal, metrics, OTel | S6 | inline | done | 0dc8360 |
 | T7 | Conformance green (fast and full) | S9 | inline | done (fast 246/246, full 344/344) | 0dc8360 |
-| T8 | Unit and integration tests, own race, fuzzing, lint, govulncheck, coverage gate | S7 | inline | done (85 % lines) | |
-| T9 | README EN/ES, ADRs, manifests, reviews, release | S10, S11 | inline | in-progress | |
-| T10 | Review ADRs tagged revisable-por-miguel (0002-0005) | S10 | user | needs-miguel (accept or change each ADR) | |
+| T8 | Unit and integration tests, own race, fuzzing, lint, govulncheck, coverage gate | S7 | inline | done (85.4 % lines, 76 tests) | 4c627cc, 1ec2487 |
+| T9 | README EN/ES, ADRs, manifests, reviews, release | S10, S11 | inline | done (reviews resolved, full 344/344 on 1ec2487, tag v1.0.0) | 4c627cc, 1ec2487 |
+| T10 | Review ADRs tagged revisable-por-miguel (0002-0006) | S10 | user | needs-miguel (accept or change each ADR) | |
 | T11 | Make the repository public when decided | S1 | user | needs-miguel (kept private by Miguel's instruction) | |
 
 ## Log

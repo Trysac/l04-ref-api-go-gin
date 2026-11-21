@@ -18,3 +18,15 @@
   graceful shutdown.
 - Conformance: full profile 344/344, fast profile 246/246; own tests (500-goroutine race, fuzzing,
   ≥ 85 % lines), golangci-lint strict, govulncheck, gitleaks, local ci and pre-push gate.
+
+### Changed after the independent reviews
+
+- Cursors and calendar tokens are signed with a key derived from the persistent key material.
+- Webhook dispatcher: independent slots, fair across organizations, bad rows skipped, SSRF check
+  before the TCP connect; DNS checks never run inside the write lock.
+- Redis failures degrade gracefully (rate limits fail open, readiness `degraded`).
+- PostgreSQL 18 migrations, queries (including the `SKIP LOCKED` claim) and pgx adapter generated
+  and compiled, with Testcontainers tests tagged `docker`.
+- Hardening: test mode only on loopback, required key material outside test mode, `aforo keygen`,
+  bounded metric labels, capped argon2 concurrency, compose secrets and profiles.
+- Resolution of every finding: `docs/reviews/README.md`.

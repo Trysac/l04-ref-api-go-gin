@@ -1,0 +1,46 @@
+{
+  "schema": "r1-bench.v1",
+  "id": "L04",
+  "name": "Aforo API · Go / Gin",
+  "kind": "api",
+  "date": "2026-11-21",
+  "specVersion": "1.0.0",
+  "commit": "1ec2487",
+  "runner": "local Windows 11, Intel Core Ultra 7, 32 GB, Go 1.27.4, SQLite single-writer local-lite + embedded miniredis (PostgreSQL 18 and Redis 8 pending Docker phase)",
+  "runs": 1,
+  "indicative": true,
+  "concurrencyStrategy": "atomic-conditional-update",
+  "adr": "docs/adr/0001-conditional-update.md",
+  "conformance": {
+    "hurlPassPct": 100.0,
+    "hurlTotal": 54,
+    "schemathesisFailures": 0,
+    "raceInvariantsExact": true,
+    "zapHighAlerts": null,
+    "securityPassPct": 100.0,
+    "e2ePassPct": null
+  },
+  "code": {
+    "coveragePct": 85.4
+  },
+  "notes": "Full profile 344/344 on local-lite. Binary 43.4 MB stripped. ZAP, PostgreSQL 18, Redis 8, two replicas, -race and runtime metrics wait for the Docker phase.",
+  "factory": {
+    "schema": "factory-run.v1",
+    "buildOrder": 2,
+    "model": "claude-opus-5-5",
+    "tokenSource": "ccusage",
+    "tokensInput": 572,
+    "tokensOutput": 409027,
+    "tokensCacheRead": 112420475,
+    "tokensCacheCreation": 1450329,
+    "costUsd": 40.46,
+    "costBasis": "api-equivalent",
+    "wallClockMinutes": 174,
+    "sessions": 1,
+    "errors": 5,
+    "humanInterventions": 2,
+    "defectsAfterMerge": 0,
+    "estimated": true,
+    "estimationMethod": "difference of two cumulative ccusage readings of the shared conversation (2026-11-21T05:21 minus the L51 reading at 02:25); includes the three review agents and the L04 spec-brief agent; humanInterventions = Miguel's two tool-download approvals"
+  }
+}

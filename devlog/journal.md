@@ -14,3 +14,23 @@
 - Local-lite decision (no Docker, protocol §3.0): SQLite through the pure-Go modernc driver, with
   one writer connection, and Redis through go-redis against an in-process miniredis. PostgreSQL 18,
   Redis 8, two replicas behind Caddy, k6 and the distroless image go to `odd/tasks/docker-phase.md`.
+- Implementation in one pass from the oracle's behavior: acceptance 54/54 on the first run of the
+  suite; one contract failure (an IRI accepted as a URI, E002) fixed, then fast 246/246 and full
+  344/344.
+- Own tests: 500-goroutine race, same-key concurrency, fuzzing of the signer, tokens and the
+  timestamp parser, 85 % line coverage across packages.
+- Three independent reviews (code 2H/7M/7L, security 1H/5M/8L, architecture 1H/9M/14L). Real issues:
+  a per-process signing key (calendar feeds broke on restart), one bad delivery could stall the
+  outbox, a DNS lookup inside the single write lock, Redis errors became 500s, and the PostgreSQL
+  design existed only as a schema. All fixed; the PostgreSQL queries and adapter are now generated
+  and compiled, with Testcontainers tests tagged `docker`. Full profile re-run: 344/344 on 1ec2487.
+
+### What worked
+- Reading the spec's reference oracle before writing code: precedence, cursors and edge cases
+  matched on the first suite run.
+- Reusing L01's conformance runner and devlog tooling: zero time on plumbing.
+
+### What we would improve
+- Shell heredocs mangled escapes again (E005, as in L51): write files with the editor only.
+- Ask the reviewers' questions earlier: "what happens on restart?" and "what if Redis is down?"
+  were cheap to answer at design time.
