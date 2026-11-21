@@ -5,6 +5,8 @@ SHELL := /bin/sh
 .DEFAULT_GOAL := help
 PY ?= python
 SPEC_TAG ?= v1.0.0
+# A sibling checkout when present, otherwise the GitHub repository.
+SPEC_REPO ?= $(if $(wildcard ../r1-aforo-spec/.git),../r1-aforo-spec,https://github.com/Trysac/r1-aforo-spec.git)
 TARGET ?= http://127.0.0.1:20480
 NON_TEST ?= http://127.0.0.1:20481
 
@@ -17,7 +19,7 @@ setup: spec ## Pin the spec, install the suite and the pre-push hook
 	git config core.hooksPath .githooks
 
 spec: ## Clone r1-aforo-spec at SPEC_TAG into .aforo-spec (read only) and install the suite
-	@if [ ! -d .aforo-spec ]; then git clone --depth 1 --branch $(SPEC_TAG) ../r1-aforo-spec .aforo-spec; fi
+	@if [ ! -d .aforo-spec ]; then git clone --depth 1 --branch $(SPEC_TAG) $(SPEC_REPO) .aforo-spec; fi
 	cd .aforo-spec && uv sync --frozen && npm ci --no-audit --no-fund && uv run --frozen python scripts/install_hurl.py
 
 spec-sync: ## Copy the contract files from the pinned spec into internal/contract/files

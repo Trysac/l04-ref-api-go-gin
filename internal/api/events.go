@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -96,6 +97,9 @@ func createEvent(s *Server, r *req) (*reply, error) {
 			return nil, err
 		}
 		venue, err := q.GetVenue(ctx, strings.ToLower(data.str("venueId")))
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		if err != nil || venue.OrgID != me.OrgID {
 			return nil, invalid("/venueId", "venue_unknown") // issue #4
 		}
@@ -303,9 +307,13 @@ func cancelEvent(s *Server, r *req) (*reply, error) {
 		if err != nil {
 			return nil, err
 		}
+		pos, err := positions(ctx, q, e.ID) // once, before any status changes (code review C6)
+		if err != nil {
+			return nil, err
+		}
 		for _, b := range bookingsBySeq(bookings) {
 			if domain.CancelledWithEvent(b.Status) {
-				if err := s.cancelOne(ctx, q, r, st, b); err != nil {
+				if err := s.cancelOneAt(ctx, q, r, st, b, pos); err != nil {
 					return nil, err
 				}
 			}
@@ -358,10 +366,16 @@ func bookingsBySeq(items []db.Booking) []db.Booking {
 
 // cancelOne cancels one booking, frees its counters, audits and emits booking.cancelled.
 func (s *Server) cancelOne(ctx context.Context, q *db.Queries, r *req, st *txState, b db.Booking) error {
-	before, err := bookingWire(ctx, q, b)
+	pos, err := positions(ctx, q, b.EventID)
 	if err != nil {
 		return err
 	}
+	return s.cancelOneAt(ctx, q, r, st, b, pos)
+}
+
+// cancelOneAt is cancelOne with the event's waitlist positions computed by the caller.
+func (s *Server) cancelOneAt(ctx context.Context, q *db.Queries, r *req, st *txState, b db.Booking, pos map[string]int64) error {
+	before := bookingWireAt(b, pos)
 	seatsDelta, waitDelta := int64(0), int64(0)
 	if domain.Seated(b.Status) {
 		seatsDelta = -b.Seats
@@ -376,14 +390,11 @@ func (s *Server) cancelOne(ctx context.Context, q *db.Queries, r *req, st *txSta
 	if err := q.AdjustCounters(ctx, db.AdjustCountersParams{SeatsDelta: seatsDelta, WaitlistDelta: waitDelta, ID: b.EventID}); err != nil {
 		return err
 	}
-	b, err = q.GetBooking(ctx, b.ID)
+	b, err := q.GetBooking(ctx, b.ID)
 	if err != nil {
 		return err
 	}
-	after, err := bookingWire(ctx, q, b)
-	if err != nil {
-		return err
-	}
+	after := bookingWireAt(b, nil) // cancelled: no position
 	if err := s.audit(ctx, q, r, b.OrgID, "booking.cancel", "booking", b.ID, domain.Diff(before, after, ""), false); err != nil {
 		return err
 	}
@@ -405,16 +416,17 @@ func (s *Server) promote(ctx context.Context, q *db.Queries, r *req, st *txState
 	}
 	candidates := make([]domain.Candidate, len(waitlist))
 	byID := map[string]db.Booking{}
+	fifo := map[string]int64{}
 	for i, b := range waitlist {
 		candidates[i] = domain.Candidate{ID: b.ID, Seats: b.Seats}
 		byID[b.ID] = b
+		fifo[b.ID] = int64(i + 1)
 	}
-	for _, id := range domain.SelectPromotions(e.Capacity-e.SeatsTaken, candidates) {
+	// Positions come from the FIFO order read once; each promotion shifts the ones behind it
+	// by one, so the audit "before" stays exact without re-reading (code review C6).
+	for promoted, id := range domain.SelectPromotions(e.Capacity-e.SeatsTaken, candidates) {
 		b := byID[id]
-		before, err := bookingWire(ctx, q, b)
-		if err != nil {
-			return err
-		}
+		before := bookingWireAt(b, map[string]int64{b.ID: fifo[b.ID] - int64(promoted)})
 		if err := q.SetBookingStatus(ctx, db.SetBookingStatusParams{Status: domain.Confirmed, UpdatedAt: s.storeNow(),
 			CancelledAt: b.CancelledAt, CheckedInAt: b.CheckedInAt, ID: b.ID}); err != nil {
 			return err
@@ -422,13 +434,11 @@ func (s *Server) promote(ctx context.Context, q *db.Queries, r *req, st *txState
 		if err := q.AdjustCounters(ctx, db.AdjustCountersParams{SeatsDelta: b.Seats, WaitlistDelta: -b.Seats, ID: eventID}); err != nil {
 			return err
 		}
-		if b, err = q.GetBooking(ctx, id); err != nil {
-			return err
-		}
-		after, err := bookingWire(ctx, q, b)
+		b, err := q.GetBooking(ctx, id)
 		if err != nil {
 			return err
 		}
+		after := bookingWireAt(b, nil) // confirmed: no position
 		if err := s.audit(ctx, q, r, b.OrgID, "booking.promote", "booking", b.ID, domain.Diff(before, after, ""), true); err != nil {
 			return err
 		}

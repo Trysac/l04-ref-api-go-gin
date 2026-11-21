@@ -13,6 +13,7 @@ stack:
     - { name: modernc-sqlite, version: 1.62.0 }
     - { name: go-redis, version: 9.23.0 }
     - { name: golang-jwt, version: 5.3.1 }
+    - { name: pgx, version: 5.13.0 } # PostgreSQL adapter, docker phase D1
 database: { name: postgresql, version: "18" }
 concurrencyStrategy:
   name: atomic-conditional-update
@@ -23,5 +24,5 @@ commands:
   seed: make seed
   test: make test
   conformance: make e2e
-  bench: make bench
+  bench: make bench # race layer locally; the k6 profile (1 vs 2 replicas) is docker-phase D6
 port: 8080

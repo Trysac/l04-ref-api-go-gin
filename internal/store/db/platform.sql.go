@@ -251,6 +251,24 @@ func (q *Queries) MarkRefreshUsed(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const purgeIdempotency = `-- name: PurgeIdempotency :exec
+DELETE FROM idempotency_records WHERE expires_at <= ?1
+`
+
+func (q *Queries) PurgeIdempotency(ctx context.Context, now string) error {
+	_, err := q.db.ExecContext(ctx, purgeIdempotency, now)
+	return err
+}
+
+const purgeRefreshTokens = `-- name: PurgeRefreshTokens :exec
+DELETE FROM refresh_tokens WHERE expires_at <= ?1
+`
+
+func (q *Queries) PurgeRefreshTokens(ctx context.Context, now string) error {
+	_, err := q.db.ExecContext(ctx, purgeRefreshTokens, now)
+	return err
+}
+
 const revokeCalendarToken = `-- name: RevokeCalendarToken :exec
 UPDATE calendar_tokens SET revoked = 1 WHERE id = ?1
 `

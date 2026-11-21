@@ -3,7 +3,13 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -29,6 +35,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "keygen" { // aforo keygen > jwt.pem
+		if err := keygen(os.Stdout); err != nil {
+			slog.Error("keygen", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	if err := run(); err != nil {
 		slog.Error("aforo stopped", "error", err)
@@ -53,7 +66,7 @@ func run() error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	rds, err := redisx.Open(settings.RedisURL)
+	rds, err := redisx.Open(settings.RedisURL, settings.RedisPassword)
 	if err != nil {
 		return err
 	}
@@ -75,19 +88,20 @@ func run() error {
 
 	dispatcher := webhook.New(&webhook.Dispatcher{Store: st, Box: box, Clock: deps.Clock, TestMode: settings.TestMode})
 	deps.Wake = dispatcher.Wake
+	deps.DispatcherAlive = dispatcher.Alive
 	srv, err := api.New(ctx, deps)
 	if err != nil {
 		return err
 	}
 	dispatcher.Attempts = srv.Attempts()
-	api.DispatcherAlive = dispatcher.Alive
 	workerCtx, stopWorker := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWorker()
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); dispatcher.Run(workerCtx) }()
+	go janitor(workerCtx, st, deps.Clock)
 
-	if addr := os.Getenv("AFORO_PPROF_ADDR"); addr != "" { // internal port only (sheet §9)
-		go servePprof(addr)
+	if settings.PprofAddr != "" { // loopback only, checked by config (sheet §9)
+		go servePprof(settings.PprofAddr)
 	}
 	httpServer := &http.Server{
 		Addr:              net.JoinHostPort(settings.Addr, settings.Port),
@@ -113,6 +127,7 @@ func run() error {
 	}
 	// Graceful shutdown (u248): stop accepting, drain in-flight requests, then stop the worker.
 	slog.Info("draining")
+	srv.Drain()
 	drain, cancel := context.WithTimeout(context.Background(), settings.ShutdownTimeout)
 	defer cancel()
 	err = httpServer.Shutdown(drain)
@@ -151,4 +166,33 @@ func tracing(ctx context.Context, s config.Settings, deps *api.Deps) (func(), er
 		defer cancel()
 		_ = tp.Shutdown(c)
 	}, nil
+}
+
+// keygen prints a new P-256 private key (PKCS#8 PEM) for AFORO_JWT_PRIVATE_KEY_FILE.
+func keygen(w io.Writer) error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	return pem.Encode(w, &pem.Block{Type: "PRIVATE KEY", Bytes: der})
+}
+
+// janitor purges expired idempotency records and refresh tokens every hour.
+func janitor(ctx context.Context, st *store.Store, clock config.Clock) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if err := st.Purge(ctx, clock.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("purge failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -202,4 +203,34 @@ func TestRunLoopAndWake(t *testing.T) {
 	cancel()
 	<-done
 	require.False(t, f.d.Alive())
+}
+
+// A secret that cannot be opened is a failed attempt that backs off, never a stalled queue (C2).
+func TestUndecryptableSecretIsAFailedAttempt(t *testing.T) {
+	f := setup(t, 204)
+	ctx := context.Background()
+	other, _ := security.NewSecretBox("another key")
+	sealed, _ := other.Seal("whsec_x")
+	require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error {
+		return q.Exec(ctx, "UPDATE webhook_subscriptions SET sealed_secret = x'"+fmt.Sprintf("%x", sealed)+"'")
+	}))
+	f.deliver(t, "d1", "r1")
+	f.deliver(t, "d2", "r2")
+	n, err := f.d.RunOnce(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 2, n)
+	require.Empty(t, f.rcv.got, "nothing is sent without a secret")
+	d := f.get(t, "d1")
+	require.Equal(t, "pending", d.Status)
+	require.Equal(t, int64(1), d.Attempts)
+}
+
+func TestFairAcrossOrganizations(t *testing.T) {
+	due := []db.WebhookDelivery{{ID: "a1", OrgID: "a"}, {ID: "a2", OrgID: "a"}, {ID: "a3", OrgID: "a"}, {ID: "b1", OrgID: "b"}, {ID: "c1", OrgID: "c"}}
+	var ids []string
+	for _, d := range fair(due, 4) {
+		ids = append(ids, d.ID)
+	}
+	require.Equal(t, []string{"a1", "b1", "c1", "a2"}, ids)
+	require.Empty(t, fair(nil, 4))
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,8 @@ func TestTestModeSettings(t *testing.T) {
 func TestFixedClockIgnoredOutsideTestMode(t *testing.T) {
 	t.Setenv("AFORO_TEST_MODE", "false")
 	t.Setenv("AFORO_CLOCK_FIXED", "2027-03-01T12:00:00Z")
-	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", "k")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", strings.Repeat("k", 32))
+	t.Setenv("AFORO_JWT_PRIVATE_KEY_FILE", "jwt.pem")
 	s, err := FromEnv()
 	require.NoError(t, err)
 	require.Nil(t, s.ClockFixed)
@@ -48,14 +50,39 @@ func TestRefusals(t *testing.T) {
 
 func TestSecretFileAndPostgresURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "k")
-	require.NoError(t, os.WriteFile(path, []byte("from-file\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte(strings.Repeat("f", 32)+"\n"), 0o600))
 	t.Setenv("AFORO_TEST_MODE", "")
 	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", "")
 	t.Setenv("AFORO_WEBHOOK_SECRET_KEY_FILE", path)
+	t.Setenv("AFORO_JWT_PRIVATE_KEY_FILE", "jwt.pem")
 	s, err := FromEnv()
 	require.NoError(t, err)
-	require.Equal(t, "from-file", s.WebhookKey)
+	require.Equal(t, strings.Repeat("f", 32), s.WebhookKey)
+	require.Len(t, s.SigningKey(), 32, "cursor and calendar key derived from the persistent material")
 	t.Setenv("AFORO_DB_URL", "postgres://u:p@h/db")
 	_, err = FromEnv()
 	require.ErrorContains(t, err, "docker-phase")
+}
+
+func TestHardeningRefusals(t *testing.T) {
+	t.Setenv("AFORO_TEST_MODE", "true")
+	t.Setenv("AFORO_ADDR", "0.0.0.0")
+	_, err := FromEnv()
+	require.ErrorContains(t, err, "loopback", "test mode never listens off loopback")
+	t.Setenv("AFORO_ADDR", "127.0.0.1")
+	t.Setenv("AFORO_PPROF_ADDR", "0.0.0.0:6060")
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "AFORO_PPROF_ADDR")
+	t.Setenv("AFORO_PPROF_ADDR", "localhost:6060")
+	s, err := FromEnv()
+	require.NoError(t, err)
+	require.Nil(t, s.SigningKey(), "test mode without key material: random per process")
+	t.Setenv("AFORO_TEST_MODE", "")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", "short")
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "32 characters")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", strings.Repeat("k", 32))
+	t.Setenv("AFORO_JWT_PRIVATE_KEY_FILE", "")
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "AFORO_JWT_PRIVATE_KEY_FILE")
 }

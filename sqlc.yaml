@@ -1,5 +1,6 @@
 version: "2"
 sql:
+  # Local-lite (SQLite, ADR 0002): used by the running service today.
   - engine: sqlite
     schema: db/migrations
     queries: db/queries
@@ -8,3 +9,21 @@ sql:
         package: db
         out: internal/store/db
         emit_empty_slices: true
+  # Production design (PostgreSQL 18, pgx v5): compiled today, exercised in the docker phase
+  # (tests tagged `docker`, odd/tasks/docker-phase.md D1).
+  - engine: postgresql
+    schema: db/postgres/migrations
+    queries: db/postgres/queries
+    gen:
+      go:
+        package: pg
+        out: internal/store/pg
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: string
+          - db_type: uuid
+            nullable: true
+            go_type: { type: string, pointer: true }

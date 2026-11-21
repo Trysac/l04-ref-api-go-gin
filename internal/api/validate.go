@@ -32,10 +32,6 @@ type validator struct {
 }
 
 func newValidator() (*validator, error) {
-	doc, err := contract.OpenAPI()
-	if err != nil {
-		return nil, err
-	}
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft2020)
 	c.AssertFormat()
@@ -60,7 +56,6 @@ func newValidator() (*validator, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = doc
 	if err := c.AddResource("mem://aforo/openapi.json", generic); err != nil {
 		return nil, err
 	}

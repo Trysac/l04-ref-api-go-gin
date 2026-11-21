@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -47,6 +49,8 @@ type Deps struct {
 	Wake func()
 	// OTel adds the otelgin middleware when tracing is configured.
 	OTel gin.HandlerFunc
+	// DispatcherAlive reports the outbox worker (readiness); nil means "not running here".
+	DispatcherAlive func() bool
 }
 
 // Server holds the use cases and the HTTP adapter.
@@ -60,7 +64,11 @@ type Server struct {
 	openapi  []byte
 	metrics  *metrics
 	routes   []route
+	draining atomic.Bool
 }
+
+// Drain makes /readyz answer 503 so load balancers stop routing before the shutdown drains.
+func (s *Server) Drain() { s.draining.Store(true) }
 
 // New builds the server and loads the seed in test mode.
 func New(ctx context.Context, d Deps) (*Server, error) {
@@ -72,7 +80,7 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	signer, err := security.NewSigner(nil)
+	signer, err := security.NewSigner(d.Settings.SigningKey())
 	if err != nil {
 		return nil, err
 	}
@@ -324,12 +332,13 @@ func (s *Server) endpoint(rt route) gin.HandlerFunc {
 			}
 			if rt.ipLimit != "" {
 				d, lerr := s.Redis.Hit(r.ctx(), rt.ipLimit, r.ip, ipQuota[rt.ipLimit], time.Minute)
-				if lerr != nil {
-					return nil, lerr
-				}
-				rate = d.Headers
-				if !d.Allowed {
-					return nil, problem("rate-limited")
+				if lerr == nil { // Redis down: limits fail open (ADR 0003, code review C9)
+					rate = d.Headers
+					if !d.Allowed {
+						return nil, problem("rate-limited")
+					}
+				} else {
+					slog.Warn("rate limit unavailable", "error", lerr)
 				}
 			}
 			if rt.auth {
@@ -337,12 +346,13 @@ func (s *Server) endpoint(rt route) gin.HandlerFunc {
 					return nil, aerr
 				}
 				d, lerr := s.Redis.Hit(r.ctx(), "user", r.userID, 120, time.Minute)
-				if lerr != nil {
-					return nil, lerr
-				}
-				rate = d.Headers
-				if !d.Allowed {
-					return nil, problem("rate-limited")
+				if lerr == nil {
+					rate = d.Headers
+					if !d.Allowed {
+						return nil, problem("rate-limited")
+					}
+				} else {
+					slog.Warn("rate limit unavailable", "error", lerr)
 				}
 			}
 			return rt.h(s, r)
@@ -376,8 +386,10 @@ func (s *Server) authenticate(r *req) error {
 	if sub == "" {
 		return problem("unauthorized")
 	}
-	if _, err := s.Store.R.GetUser(r.ctx(), sub); err != nil {
+	if _, err := s.Store.R.GetUser(r.ctx(), sub); errors.Is(err, sql.ErrNoRows) {
 		return problem("unauthorized")
+	} else if err != nil {
+		return err
 	}
 	r.userID = sub
 	return nil

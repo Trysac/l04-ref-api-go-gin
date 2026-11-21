@@ -43,6 +43,8 @@ TARGETS: dict[str, list[Step]] = {
     "ci": [
         ("gofmt", [*PY, "scripts/gofmt_check.py"]),
         ("vet", go("vet", "./...")),
+        ("vet-docker", go("vet", "-tags", "docker", "./...")),  # docker-phase code must compile
+        ("fuzz", [*PY, "scripts/fuzz.py", "--seconds", "5"]),
         ("lint", ["golangci-lint", "run", "./..."]),
         ("sqlc-drift", [*PY, "scripts/sqlc_check.py"]),
         ("unit-and-coverage", [*PY, "scripts/gotest.py"]),

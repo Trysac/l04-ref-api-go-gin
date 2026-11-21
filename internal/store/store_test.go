@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -46,7 +47,7 @@ func TestSeedAndCounters(t *testing.T) {
 	}
 	v, err := st.MigrationVersion(ctx)
 	require.NoError(t, err)
-	require.Equal(t, int64(1), v)
+	require.Equal(t, int64(2), v)
 	require.NoError(t, st.Ping(ctx))
 	require.NotEmpty(t, seed.Fixtures.Events["northwindFull"])
 }
@@ -107,4 +108,30 @@ func TestWriteRollsBackAndKeep(t *testing.T) {
 	require.Equal(t, int64(13), e.SeatsTaken, "Keep commits and still reports the error")
 	require.Equal(t, "boom", (&Keep{Err: boom}).Error())
 	require.NotEmpty(t, e.CreatedAt)
+}
+
+func TestPurgeAndPanicRollback(t *testing.T) {
+	st, seed := open(t)
+	ctx := context.Background()
+	require.NoError(t, st.Write(ctx, func(q *db.Queries) error {
+		if err := q.InsertRefreshToken(ctx, db.InsertRefreshTokenParams{TokenHash: "h", UserID: "u", FamilyID: "f", ExpiresAt: "2000-01-01T00:00:00.000000Z"}); err != nil {
+			return err
+		}
+		return q.InsertIdempotency(ctx, db.InsertIdempotencyParams{UserID: "u", IdemKey: "k", BodyHash: "x", Status: 201, ResponseBody: []byte("{}"), ExpiresAt: "2000-01-01T00:00:00.000000Z"})
+	}))
+	require.NoError(t, st.Purge(ctx, time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)))
+	_, err := st.R.GetRefreshToken(ctx, "h")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = st.R.GetIdempotency(ctx, db.GetIdempotencyParams{UserID: "u", IdemKey: "k"})
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	open := seed.Fixtures.Events["northwindOpen"]
+	require.Panics(t, func() {
+		_ = st.Write(ctx, func(q *db.Queries) error {
+			_, _ = q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 1, ID: open})
+			panic("boom")
+		})
+	})
+	e, err := st.R.GetEvent(ctx, open)
+	require.NoError(t, err, "the writer is usable again after a panic")
+	require.Equal(t, int64(12), e.SeatsTaken, "the panicking transaction rolled back")
 }

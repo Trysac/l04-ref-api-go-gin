@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -126,7 +128,10 @@ func createBooking(s *Server, r *req) (*reply, error) {
 	}
 	claimed, err := s.Redis.ClaimInFlight(ctx, me.UserID, key, inFlightTTL)
 	if err != nil {
-		return nil, err
+		// Redis down: proceed; the record is re-checked inside the single write transaction,
+		// which still yields exactly one booking (ADR 0003).
+		slog.Warn("idempotency marker unavailable", "error", err)
+		claimed = true
 	}
 	if !claimed { // another request with this key is running, or has just finished
 		if rep, err := check(s.Store.R); rep != nil || err != nil {
@@ -168,6 +173,9 @@ func createBooking(s *Server, r *req) (*reply, error) {
 			return nil, err
 		}
 		if err := q.InsertIdempotency(ctx, rec); err != nil {
+			if uniqueViolation(err) { // another transaction recorded this key first: the client retries
+				return nil, problem("idempotency-in-progress")
+			}
 			return nil, err
 		}
 		return rep, nil
@@ -201,6 +209,9 @@ func (s *Server) book(ctx context.Context, q *db.Queries, r *req, st *txState, e
 		CreatedAt: now, UpdatedAt: now}
 	if err := q.CreateBooking(ctx, db.CreateBookingParams{ID: b.ID, OrgID: b.OrgID, EventID: b.EventID,
 		UserID: b.UserID, Seats: b.Seats, Status: b.Status, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if uniqueViolation(err) { // the partial unique index caught a concurrent RN-02 (review A3)
+			return nil, problem("booking-exists")
+		}
 		return nil, err
 	}
 	b, err := q.GetBooking(ctx, b.ID)
@@ -245,22 +256,27 @@ func exportCSV(s *Server, r *req) (*reply, error) {
 		return nil, err
 	}
 	var rows [][]string
+	users := map[string]db.User{}
 	for _, b := range bookings {
 		if !domain.Seated(b.Status) {
 			continue
 		}
-		u, err := q.GetUser(ctx, b.UserID)
-		if err != nil {
-			return nil, err
+		u, cached := users[b.UserID]
+		if !cached {
+			if u, err = q.GetUser(ctx, b.UserID); err != nil {
+				return nil, err
+			}
+			users[b.UserID] = u
 		}
 		checked := ""
 		if b.CheckedInAt.Valid {
 			checked = wireTS(b.CheckedInAt.String)
 		}
-		rows = append(rows, []string{b.ID, u.DisplayName, u.Email, itoa(b.Seats), b.Status, wireTS(b.CreatedAt), checked})
+		rows = append(rows, []string{b.ID, u.DisplayName, u.Email, strconv.FormatInt(b.Seats, 10), b.Status, wireTS(b.CreatedAt), checked})
 	}
 	return &reply{status: 200, raw: []byte(domain.RenderCSV(rows)), media: "text/csv; charset=utf-8",
-		headers: map[string]string{"Content-Disposition": `attachment; filename="attendees-` + e.ID + `.csv"`}}, nil
+		headers: map[string]string{"Content-Disposition": `attachment; filename="attendees-` + e.ID + `.csv"`,
+			"Cache-Control": "no-store"}}, nil
 }
 
 func getBooking(s *Server, r *req) (*reply, error) {
@@ -400,9 +416,9 @@ func listMyBookings(s *Server, r *req) (*reply, error) {
 	return ok(200, p), nil
 }
 
-func itoa(n int64) string { return json.Number(jsonInt(n)).String() }
-
-func jsonInt(n int64) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+// uniqueViolation recognizes a unique-constraint error of SQLite or PostgreSQL (SQLSTATE 23505).
+func uniqueViolation(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint failed") || strings.Contains(msg, "23505") ||
+		strings.Contains(msg, "duplicate key value")
 }

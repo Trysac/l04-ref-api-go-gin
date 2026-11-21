@@ -37,3 +37,4 @@ Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (pie
 ## Log
 - L1 (2026-11-21) Request (Miguel, AskUserQuestion), verbatim: "Yes, L51 → L04 → L02 → L08".
 - L2 (2026-11-21) Toolchains approved by Miguel: Go, .NET, Ruby per project; then sqlc, uv + Python 3.13 and the spec's npm packages ("Yes, all of them").
+- L3 (2026-11-21) Git identity decided by Miguel (AskUserQuestion), verbatim: "Keep the noreply" (repo-local `Miguel <id+Trysac@users.noreply.github.com>`).

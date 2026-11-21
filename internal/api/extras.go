@@ -78,7 +78,7 @@ func calendarFeed(s *Server, r *req) (*reply, error) {
 	orgID := r.g.Param("orgId")
 	org, err := q.GetOrg(ctx, orgID)
 	if err != nil {
-		return nil, errNotFound()
+		return nil, notFoundIf(err)
 	}
 	var c calendarClaims
 	payload := s.signer.Verify(r.query["token"])
@@ -86,7 +86,10 @@ func calendarFeed(s *Server, r *req) (*reply, error) {
 		return nil, errNotFound()
 	}
 	rec, err := q.GetCalendarToken(ctx, c.T)
-	if err != nil || rec.Revoked == 1 || rec.OrgID != orgID {
+	if err != nil {
+		return nil, notFoundIf(err)
+	}
+	if rec.Revoked == 1 || rec.OrgID != orgID {
 		return nil, errNotFound()
 	}
 	events, err := q.ListPublishedEvents(ctx, orgID)
@@ -94,10 +97,14 @@ func calendarFeed(s *Server, r *req) (*reply, error) {
 		return nil, err
 	}
 	feed := make([]domain.FeedEvent, 0, len(events))
+	venues := map[string]db.Venue{}
 	for _, e := range events {
-		v, err := q.GetVenue(ctx, e.VenueID)
-		if err != nil {
-			return nil, err
+		v, cached := venues[e.VenueID]
+		if !cached {
+			if v, err = q.GetVenue(ctx, e.VenueID); err != nil {
+				return nil, err
+			}
+			venues[e.VenueID] = v
 		}
 		var desc *string
 		if e.Description.Valid {
@@ -153,6 +160,22 @@ func listWebhooks(s *Server, r *req) (*reply, error) {
 }
 
 func createWebhook(s *Server, r *req) (*reply, error) {
+	// 404 → 403 → 422 and the SSRF guard's DNS lookup run before the write transaction, so a
+	// slow resolver never holds the single writer (security review S1, code review C4).
+	_, me, err := s.member(r.ctx(), s.Store.R, r, r.g.Param("orgId"))
+	if err != nil {
+		return nil, err
+	}
+	if err := requireRole(me, ownerRole); err != nil {
+		return nil, err
+	}
+	data, err := s.validated(r, "WebhookSubscriptionCreate")
+	if err != nil {
+		return nil, err
+	}
+	if !s.URLAllowed(r, data.str("url")) {
+		return nil, invalid("/url", "url_private")
+	}
 	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
@@ -161,13 +184,6 @@ func createWebhook(s *Server, r *req) (*reply, error) {
 		}
 		if err := requireRole(me, ownerRole); err != nil {
 			return nil, err
-		}
-		data, err := s.validated(r, "WebhookSubscriptionCreate")
-		if err != nil {
-			return nil, err
-		}
-		if !s.URLAllowed(r, data.str("url")) {
-			return nil, invalid("/url", "url_private")
 		}
 		secret := "whsec_" + security.RandomHex(32)
 		sealed, err := s.Box.Seal(secret)

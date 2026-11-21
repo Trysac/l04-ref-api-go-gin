@@ -84,6 +84,9 @@ func login(s *Server, r *req) (*reply, error) {
 		return nil, err
 	}
 	u, lookup := s.Store.R.GetUserByEmail(r.ctx(), strings.ToLower(data.str("email")))
+	if lookup != nil && !errors.Is(lookup, sql.ErrNoRows) {
+		return nil, lookup // a database error is a 500, not invalid-credentials (code review C11)
+	}
 	stored := s.seedHash // equal work for an unknown email
 	if lookup == nil {
 		stored = u.PasswordHash
@@ -113,8 +116,10 @@ func refresh(s *Server, r *req) (*reply, error) {
 	}
 	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
 		rec, err := q.GetRefreshToken(r.ctx(), security.SHA256Hex(data.str("refreshToken")))
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, problem("unauthorized")
+		} else if err != nil {
+			return nil, err
 		}
 		revoked, err := q.FamilyRevoked(r.ctx(), rec.FamilyID)
 		if err != nil {
@@ -173,7 +178,7 @@ func getMe(s *Server, r *req) (*reply, error) {
 	}
 	body := userWire(u)
 	body["memberships"] = list
-	return ok(200, body), nil
+	return ok(200, body, noStore...), nil
 }
 
 // ---------------------------------------------------------------- test mode (spec §3.9)

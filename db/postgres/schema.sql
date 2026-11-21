@@ -4,7 +4,9 @@
 --   UPDATE events SET seats_taken = seats_taken + $2
 --   WHERE id = $1 AND status = 'published' AND seats_taken + $2 <= capacity
 --   RETURNING seats_taken;
--- inside the booking transaction, and the outbox dispatcher uses FOR UPDATE SKIP LOCKED.
+-- inside the booking transaction. Docker-phase task D1 ports db/queries to sqlc's postgresql
+-- engine (booleans as true/false, timestamptz instead of fixed-width text, $n parameters) and
+-- replaces the local-lite lease UPDATE with SELECT ... FOR UPDATE SKIP LOCKED.
 
 CREATE TABLE users (
     seq           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -35,6 +37,7 @@ CREATE TABLE memberships (
     created_at timestamptz NOT NULL,
     UNIQUE (org_id, user_id)
 );
+CREATE INDEX memberships_user ON memberships (user_id);
 
 CREATE TABLE venues (
     seq        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -47,6 +50,7 @@ CREATE TABLE venues (
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL
 );
+CREATE INDEX venues_org ON venues (org_id, created_at, seq);
 
 CREATE TABLE events (
     seq                         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -85,6 +89,7 @@ CREATE TABLE bookings (
     checked_in_at timestamptz
 );
 CREATE INDEX bookings_event ON bookings (event_id, status, created_at, seq);
+CREATE INDEX bookings_user ON bookings (org_id, user_id, created_at, seq);
 CREATE UNIQUE INDEX bookings_one_active ON bookings (event_id, user_id)
     WHERE status IN ('confirmed', 'waitlisted', 'checked_in');
 
@@ -108,6 +113,7 @@ CREATE TABLE idempotency_records (
     expires_at       timestamptz NOT NULL,
     PRIMARY KEY (user_id, idem_key)
 );
+CREATE INDEX idempotency_expiry ON idempotency_records (expires_at);
 
 CREATE TABLE webhook_subscriptions (
     seq           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -121,6 +127,7 @@ CREATE TABLE webhook_subscriptions (
     version       integer     NOT NULL,
     created_at    timestamptz NOT NULL
 );
+CREATE INDEX webhook_subscriptions_org ON webhook_subscriptions (org_id, active, seq);
 
 CREATE TABLE webhook_deliveries (
     seq                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -142,6 +149,7 @@ CREATE TABLE webhook_deliveries (
     redeliver_requested boolean     NOT NULL DEFAULT false,
     created_at          timestamptz NOT NULL
 );
+CREATE INDEX deliveries_webhook ON webhook_deliveries (webhook_id, seq);
 CREATE INDEX deliveries_pending ON webhook_deliveries (webhook_id, resource_id, seq) WHERE status = 'pending';
 
 CREATE TABLE audit_entries (

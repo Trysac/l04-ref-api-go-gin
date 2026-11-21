@@ -18,7 +18,7 @@ links:
 problem: 'Booking systems oversell under concurrency; the Aforo suite fires 300 simultaneous clients at a 50-seat event.'
 outcomes:
   - 'Full Aforo conformance profile 344/344 (acceptance, security, webhooks, race with 300 clients, Schemathesis, Newman): evidence/2026-11-21/conformance-L04.json.'
-  - 'Own race with 500 goroutines: exactly 50 confirmed, 25 waitlisted, 425 event-full.'
+  - 'Own race with 500 goroutines through the HTTP API: exactly 50 confirmed, 25 waitlisted, 425 event-full (local single-writer store; the PostgreSQL race test is in the docker phase).'
 evidence:
   - { kind: conformance, source: evidence/2026-11-21/conformance-L04.json, date: '2026-11-21' }
 highlights: [conditional-update, sqlc, redis-rate-limit, conformance-suite]

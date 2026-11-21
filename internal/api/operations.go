@@ -68,9 +68,6 @@ type operational struct {
 	h    gin.HandlerFunc
 }
 
-// DispatcherAlive is set by main: readiness reports the outbox worker.
-var DispatcherAlive = func() bool { return true }
-
 func (s *Server) operational() []operational {
 	return []operational{
 		{"/healthz", func(g *gin.Context) { g.JSON(200, gin.H{"status": "ok"}) }},
@@ -87,7 +84,11 @@ func (s *Server) readyz(g *gin.Context) {
 	ctx, cancel := context.WithTimeout(g.Request.Context(), 2*time.Second)
 	defer cancel()
 	checks := gin.H{"version": Version}
-	healthy := true
+	if s.draining.Load() {
+		g.JSON(503, gin.H{"status": "down", "checks": gin.H{"shutdown": "draining"}})
+		return
+	}
+	healthy, degraded := true, false
 	if err := s.Store.Ping(ctx); err != nil {
 		checks["store"], healthy = "down", false
 	} else if v, err := s.Store.MigrationVersion(ctx); err != nil {
@@ -97,19 +98,25 @@ func (s *Server) readyz(g *gin.Context) {
 		checks["migration"] = strconv.FormatInt(v, 10)
 	}
 	if err := s.Redis.Ping(ctx); err != nil {
-		checks["redis"], healthy = "down", false
+		// Redis only holds what can be lost (ADR 0003): rate limits fail open, so the instance
+		// stays in rotation, degraded (review A6).
+		checks["redis"], degraded = "down", true
 	} else if s.Redis.Embedded {
 		checks["redis"] = "ok (embedded)"
 	} else {
 		checks["redis"] = "ok"
 	}
-	if DispatcherAlive() {
+	if s.DispatcherAlive == nil || s.DispatcherAlive() {
 		checks["outbox"] = "ok"
 	} else {
 		checks["outbox"], healthy = "down", false
 	}
 	if healthy {
-		g.JSON(200, gin.H{"status": "ok", "checks": checks})
+		status := "ok"
+		if degraded {
+			status = "degraded"
+		}
+		g.JSON(200, gin.H{"status": status, "checks": checks})
 		return
 	}
 	g.JSON(503, gin.H{"status": "down", "checks": checks})

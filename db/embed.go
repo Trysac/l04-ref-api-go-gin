@@ -7,3 +7,8 @@ import "embed"
 //
 //go:embed migrations/*.sql
 var Migrations embed.FS
+
+// PostgresMigrations holds db/postgres/migrations/*.sql (production design, docker phase D1).
+//
+//go:embed postgres/migrations/*.sql
+var PostgresMigrations embed.FS

@@ -29,7 +29,11 @@ def main() -> int:
     if go is None:
         print("go not found (install it per user, see README)", file=sys.stderr)
         return 2
-    cmd = [go, "test", "./internal/...", "-count=1", "-coverpkg=./internal/...",
+    # internal/store/pg (PostgreSQL adapter) only runs with Docker: excluded from the gate.
+    listed = subprocess.run([go, "list", "./internal/..."], cwd=ROOT, env=env(), capture_output=True,
+                            text=True, check=True).stdout.split()
+    measured = ",".join(p for p in listed if not p.endswith("/internal/store/pg"))
+    cmd = [go, "test", "./internal/...", "-count=1", f"-coverpkg={measured}",
            "-coverprofile=coverage.out", "-json"]
     proc = subprocess.run(cmd, cwd=ROOT, env=env(), capture_output=True, text=True, check=False)
     results: dict[tuple[str, str], str] = {}

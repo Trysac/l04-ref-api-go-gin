@@ -25,12 +25,16 @@ type Redis struct {
 	Embedded bool
 }
 
-// Open connects to url, or starts an embedded miniredis when url is empty.
-func Open(url string) (*Redis, error) {
+// Open connects to url (password overrides the one in the URL), or starts an embedded
+// miniredis when url is empty.
+func Open(url string, password ...string) (*Redis, error) {
 	if url != "" {
 		opts, err := redis.ParseURL(url)
 		if err != nil {
 			return nil, fmt.Errorf("AFORO_REDIS_URL: %w", err)
+		}
+		if len(password) > 0 && password[0] != "" {
+			opts.Password = password[0]
 		}
 		return &Redis{C: redis.NewClient(opts)}, nil
 	}

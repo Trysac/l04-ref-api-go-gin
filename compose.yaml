@@ -1,47 +1,78 @@
-# Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind Caddy, sharing Redis 8 for
-# rate limits and in-flight idempotency keys (sheet §1). Not run on the development laptop.
+# Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind Caddy, sharing PostgreSQL 18
+# and Redis 8 for rate limits and in-flight idempotency keys (sheet §1). Not run on the development
+# laptop (protocol §3.0). Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
 #
-# Local-lite today: SQLite + embedded miniredis, one process (README "Run").
-# The PostgreSQL 18 adapter is docker-phase task D1: the replicas below need it to share data.
+#   docker compose up -d --wait              # minimal profile: caddy, 2 replicas, postgres, redis
+#   docker compose --profile full up -d      # + jaeger and the suite's webhook receiver
+#
+# Secrets live in deploy/secrets/ (git-ignored): `aforo keygen > deploy/secrets/jwt.pem`, and
+# 32+ random characters in webhook.key, postgres.password and redis.password.
+# The replicas need the PostgreSQL wiring of docker-phase task D1 (internal/store/pg).
+x-api: &api
+  build: .
+  read_only: true
+  mem_limit: 256m
+  environment:
+    AFORO_DB_URL: postgres://aforo@postgres:5432/aforo
+    AFORO_DB_PASSWORD_FILE: /run/secrets/postgres_password # read by the D1 PostgreSQL wiring
+    AFORO_REDIS_URL: redis://redis:6379/0
+    AFORO_REDIS_PASSWORD_FILE: /run/secrets/redis_password
+    AFORO_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt
+    AFORO_WEBHOOK_SECRET_KEY_FILE: /run/secrets/webhook
+    AFORO_TRUSTED_PROXIES: 172.30.0.2 # exact IPs only (spec §3.5)
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  secrets: [jwt, webhook, postgres_password, redis_password]
+  networks: [aforo]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+
 services:
   caddy:
     image: caddy:2.10
-    ports: ["8080:8080"]
+    mem_limit: 64m
+    ports: ["127.0.0.1:20480:8080"]
     networks: { aforo: { ipv4_address: 172.30.0.2 } }
     volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro"]
     depends_on: [api1, api2]
-  api1: &api
-    build: .
-    read_only: true
-    environment:
-      AFORO_DB_URL: postgres://aforo:aforo@postgres:5432/aforo
-      AFORO_REDIS_URL: redis://redis:6379/0
-      AFORO_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt
-      AFORO_WEBHOOK_SECRET_KEY_FILE: /run/secrets/webhook
-      AFORO_TRUSTED_PROXIES: 172.30.0.2 # exact IPs only (spec §3.5)
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
-    secrets: [jwt, webhook]
-    networks: [aforo]
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_started }
+  api1: *api
   api2: *api
   postgres:
     image: postgres:18
-    environment: { POSTGRES_USER: aforo, POSTGRES_PASSWORD: aforo, POSTGRES_DB: aforo }
-    volumes: ["./db/postgres/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro"]
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: aforo
+      POSTGRES_DB: aforo
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "aforo"], interval: 2s, retries: 30 }
     networks: [aforo]
   redis:
     image: redis:8
+    mem_limit: 128m
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    secrets: [redis_password]
     networks: [aforo]
   jaeger:
     image: jaegertracing/all-in-one:1.70
-    ports: ["16686:16686"]
+    profiles: [full]
+    mem_limit: 256m
+    ports: ["127.0.0.1:20486:16686"]
     networks: [aforo]
+  receiver: # the suite's webhook receiver for WH-* checks against the stack
+    image: python:3.13-slim
+    profiles: [full]
+    mem_limit: 128m
+    volumes: ["./.aforo-spec:/spec:ro"]
+    command: ["python", "/spec/src/aforo_conformance/receiver.py", "--host", "0.0.0.0", "--port", "29101"]
+    networks: [aforo]
+
 networks:
   aforo:
     ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+
 secrets:
   jwt: { file: ./deploy/secrets/jwt.pem }
   webhook: { file: ./deploy/secrets/webhook.key }
+  postgres_password: { file: ./deploy/secrets/postgres.password }
+  redis_password: { file: ./deploy/secrets/redis.password }

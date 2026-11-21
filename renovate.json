@@ -1,0 +1,7 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "schedule": ["before 6am on the first day of the month"],
+  "packageRules": [{ "matchManagers": ["gomod"], "groupName": "go modules" }],
+  "postUpdateOptions": ["gomodTidy"]
+}

@@ -1,14 +1,19 @@
 # Docker phase: one entry point, two replicas (sheet §6); security headers at the edge (§8).
+# Plain HTTP on loopback for the local stack: TLS (and HSTS) belong to the public edge, which this
+# demo does not have.
 :8080 {
 	reverse_proxy api1:8080 api2:8080 {
 		lb_policy round_robin
 		health_uri /readyz
 	}
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		Permissions-Policy "interest-cohort=()"
 		-Server
 	}
-	@metrics path /metrics
-	respond @metrics 404
+	@internal path /metrics /debug/*
+	respond @internal 404
 }

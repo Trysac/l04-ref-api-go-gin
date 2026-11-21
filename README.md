@@ -2,6 +2,11 @@
 
 [Español](README.es.md)
 
+![conformance](https://img.shields.io/badge/aforo%20conformance-344%2F344-brightgreen)
+![coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen)
+![go](https://img.shields.io/badge/go-1.27-blue)
+![license](https://img.shields.io/badge/license-MIT-blue)
+
 A booking API for events with limited seats (talks, workshops, rooms) that never sells a seat it
 does not have. It implements the shared [Aforo contract 1.0.0](https://github.com/Trysac/r1-aforo-spec)
 (OpenAPI 3.1, 41 operations) in Go and is graded by the family's black-box conformance suite.
@@ -15,6 +20,10 @@ every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas
 | Full (acceptance, security, webhooks, race with 300 clients on 50 seats, Schemathesis with 500 examples per operation, Newman) | **344 / 344** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
 | Fast (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
 | Own tests | Go unit and integration tests, own race with 500 goroutines, fuzzing, ≥ 85 % lines | `make test` |
+
+What the races prove today: locally every mutation runs on SQLite's single writer, so they prove the
+use cases stay exact under concurrent HTTP traffic. The conditional UPDATE against concurrent
+PostgreSQL transactions is proven by the `docker`-tagged tests ([ADR 0006](docs/adr/0006-local-lite-to-postgres-mapping.md)).
 
 Latency figures (p95, maximum RPS with 1 and 2 replicas) need PostgreSQL and the two-replica stack:
 they come with the docker phase ([`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md)).
@@ -31,6 +40,13 @@ make e2e             # full conformance profile against two fresh instances
 
 Without `make`: `python scripts/run_ci.py ci | e2e | eval | load`. `make doctor` explains what is
 missing.
+
+| Port (127.0.0.1) | Use |
+|---|---|
+| 20480 | API in test mode (`make up`, conformance target); Caddy in the docker phase |
+| 20481 | non-test probe instance (`--non-test-target`) |
+| 20486 | Jaeger UI (docker phase, `--profile full`) |
+| 20490 | local webhook receiver (reserved) |
 
 ## Architecture
 
@@ -77,18 +93,21 @@ Why this and not `SELECT … FOR UPDATE` (L01's choice): [ADR 0001](docs/adr/000
 | [0003](docs/adr/0003-redis-only-for-what-can-be-lost.md) | Redis only for what can be lost (fixed windows, in-flight markers) |
 | [0004](docs/adr/0004-hand-written-handlers.md) | Hand-written handlers to keep the spec's error precedence |
 | [0005](docs/adr/0005-toolchain-and-operations.md) | Versions, operations defaults, what waits for Docker |
+| [0006](docs/adr/0006-local-lite-to-postgres-mapping.md) | How local-lite maps to PostgreSQL, and what each test proves |
 
 ## How it was built
 
-Built by an AI coding agent (Claude) in one session, from the R1 sheets, the contract and the
-spec's reference oracle, with every step logged in [`devlog/`](devlog/) (tokens, time, errors):
+All code and docs were written by an AI coding agent (Claude) in one session (100 % generated),
+from the R1 sheets, the contract and the spec's reference oracle; the owner's review is limited to
+the ADRs marked `revisable-por-miguel`. Every step is logged in [`devlog/`](devlog/) (tokens, time, errors):
 see [`docs/development-report.md`](docs/development-report.md). Independent agent reviews are in
 [`docs/reviews/`](docs/reviews/). The owner reviews the ADRs marked `revisable-por-miguel`.
 
 ## Limitations
 
-- Local-lite runs on SQLite with one writer; PostgreSQL 18, Redis 8, the two-replica demo, the
-  image, ZAP, `-race` and the bench are the docker phase.
+- Local-lite runs on SQLite with one writer; the PostgreSQL adapter is written and compiled, but
+  running it (and Redis 8, the two-replica demo, the image, ZAP, `-race`, the bench) is the docker
+  phase.
 - `go test -race` needs cgo, which this Windows setup lacks; concurrency is verified by the suite's
   race layer and an own 500-goroutine race.
 - No public deployment: the API is a local demo (R1 sheet).

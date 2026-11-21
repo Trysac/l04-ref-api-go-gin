@@ -1,0 +1,10 @@
+.git
+.aforo-spec
+bin
+reports
+evidence
+devlog
+deploy/secrets
+coverage.out
+*.db
+.env

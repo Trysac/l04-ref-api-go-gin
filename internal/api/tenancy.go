@@ -1,6 +1,8 @@
 package api
 
 import (
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -111,8 +113,10 @@ func addMember(s *Server, r *req) (*reply, error) {
 			return nil, err
 		}
 		u, err := q.GetUserByEmail(ctx, strings.ToLower(data.str("email")))
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, invalid("/email", "user_unknown") // issue #3: the oracle answers 422
+		} else if err != nil {
+			return nil, err
 		}
 		if _, err := q.GetMembership(ctx, db.GetMembershipParams{OrgID: me.OrgID, UserID: u.ID}); err == nil {
 			return nil, problem("member-exists")

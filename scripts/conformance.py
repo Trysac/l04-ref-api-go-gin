@@ -11,6 +11,7 @@ Usage: python scripts/conformance.py [--fast] [--only acceptance,race]
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import secrets
 import shutil
@@ -27,6 +28,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC = Path(os.environ.get("AFORO_SPEC_DIR", ROOT / ".aforo-spec"))  # make spec (tag v1.0.0)
 TARGET_PORT, NON_TEST_PORT = 20480, 20481
 EXE = ".exe" if os.name == "nt" else ""
+
+
+def _sha() -> str:
+    out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                         check=False)
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", "cmd", "internal", "db"], cwd=ROOT,
+                           capture_output=True, text=True, check=False).stdout.strip()
+    return out.stdout.strip() + ("-dirty" if dirty else "")
 
 
 def binary() -> Path:
@@ -73,8 +82,13 @@ def app(port: int, test_mode: bool) -> Iterator[str]:
     env.pop("AFORO_DB_URL", None)  # each instance gets its own temp database
     if test_mode:
         env["AFORO_CLOCK_FIXED"] = "2027-03-01T12:00:00Z"
-    else:
-        env.setdefault("AFORO_WEBHOOK_SECRET_KEY", secrets.token_hex(32))  # throwaway, probe only
+    else:  # throwaway key material for the non-test probe (config refuses to start without it)
+        env.setdefault("AFORO_WEBHOOK_SECRET_KEY", secrets.token_hex(32))
+        if "AFORO_JWT_PRIVATE_KEY_FILE" not in env:
+            key = ROOT / "reports" / f"probe-jwt-{port}.pem"
+            key.parent.mkdir(parents=True, exist_ok=True)
+            key.write_bytes(subprocess.run([str(binary()), "keygen"], check=True, capture_output=True).stdout)
+            env["AFORO_JWT_PRIVATE_KEY_FILE"] = str(key)
     log_path = ROOT / "reports" / f"app-{port}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w", encoding="utf-8") as log:
@@ -125,6 +139,12 @@ def main() -> int:
         dest = ROOT / "evidence" / summary.parent.name
         dest.mkdir(parents=True, exist_ok=True)
         text = summary.read_text(encoding="utf-8")
+        try:  # tie the evidence to the commit it measured (review A23)
+            data = json.loads(text)
+            data["implementation"] = {"repo": "l04-ref-api-go-gin", "commit": _sha()}
+            text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        except json.JSONDecodeError:
+            pass
         for prefix in (str(SPEC), str(SPEC).replace("\\", "\\\\"), SPEC.as_posix()):
             text = text.replace(prefix, ".aforo-spec")  # no local user paths in evidence
         (dest / summary.name).write_text(text, encoding="utf-8", newline="\n")

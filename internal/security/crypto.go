@@ -26,13 +26,25 @@ const (
 	argonKeyLen  = 32
 )
 
+// argonSlots caps concurrent argon2 work (19 MiB each): a login flood queues instead of
+// exhausting memory and CPU (security review S10).
+var argonSlots = make(chan struct{}, 4)
+
+func withArgonSlot[T any](f func() T) T {
+	argonSlots <- struct{}{}
+	defer func() { <-argonSlots }()
+	return f()
+}
+
 // HashPassword returns a PHC string `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := withArgonSlot(func() []byte {
+		return argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	})
 	enc := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime,
 		argonThreads, enc.EncodeToString(salt), enc.EncodeToString(key)), nil
@@ -55,7 +67,9 @@ func VerifyPassword(phc, password string) bool {
 	if err1 != nil || err2 != nil || len(want) == 0 || len(want) > 64 {
 		return false
 	}
-	got := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want))) //nolint:gosec // len ≤ 64
+	got := withArgonSlot(func() []byte {
+		return argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want))) //nolint:gosec // len ≤ 64
+	})
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 

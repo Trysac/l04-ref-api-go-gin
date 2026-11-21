@@ -2,9 +2,11 @@
 package config
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,9 +19,11 @@ type Settings struct {
 	Port            string // AFORO_PORT, default 8080
 	DBPath          string // AFORO_DB_URL as a SQLite file path (local-lite)
 	RedisURL        string // AFORO_REDIS_URL; empty = embedded miniredis
+	RedisPassword   string // AFORO_REDIS_PASSWORD (or _FILE)
 	JWTKeyFile      string // AFORO_JWT_PRIVATE_KEY_FILE; empty = ephemeral key
 	WebhookKey      string // AFORO_WEBHOOK_SECRET_KEY
 	TestMode        bool   // AFORO_TEST_MODE = true | 1
+	PprofAddr       string // AFORO_PPROF_ADDR (loopback only)
 	ClockFixed      *time.Time
 	TrustedProxies  map[string]bool // AFORO_TRUSTED_PROXIES (exact IPs, comma-separated)
 	OTLPEndpoint    string          // OTEL_EXPORTER_OTLP_ENDPOINT; empty = no exporter
@@ -33,6 +37,7 @@ func FromEnv() (Settings, error) {
 		Addr:            env("AFORO_ADDR", "127.0.0.1"),
 		Port:            env("AFORO_PORT", "8080"),
 		RedisURL:        os.Getenv("AFORO_REDIS_URL"),
+		RedisPassword:   envOrFile("AFORO_REDIS_PASSWORD"),
 		JWTKeyFile:      os.Getenv("AFORO_JWT_PRIVATE_KEY_FILE"),
 		WebhookKey:      envOrFile("AFORO_WEBHOOK_SECRET_KEY"),
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
@@ -69,13 +74,47 @@ func FromEnv() (Settings, error) {
 			s.ClockFixed = &t
 		}
 	}
-	if !s.TestMode && s.WebhookKey == "" {
-		return s, errors.New("AFORO_WEBHOOK_SECRET_KEY is required outside test mode (webhook secrets must stay readable after a restart)")
+	s.PprofAddr = os.Getenv("AFORO_PPROF_ADDR")
+	if s.PprofAddr != "" && !loopback(s.PprofAddr) {
+		return s, errors.New("AFORO_PPROF_ADDR must be a loopback address (pprof is internal only)")
 	}
-	if !s.TestMode && s.JWTKeyFile == "" {
-		slog.Warn("AFORO_JWT_PRIVATE_KEY_FILE not set: an ephemeral signing key is used, tokens die with the process and replicas cannot share them")
+	if s.TestMode {
+		// Test mode mints owner tokens without a password: never off loopback (spec §3.9).
+		if !loopback(net.JoinHostPort(s.Addr, s.Port)) {
+			return s, errors.New("AFORO_TEST_MODE requires a loopback AFORO_ADDR (127.0.0.1, ::1 or localhost)")
+		}
+		return s, nil
+	}
+	if len(s.WebhookKey) < 32 {
+		return s, errors.New("AFORO_WEBHOOK_SECRET_KEY (or _FILE) of at least 32 characters is required outside test mode: webhook secrets and signed tokens must survive restarts")
+	}
+	if s.JWTKeyFile == "" {
+		return s, errors.New("AFORO_JWT_PRIVATE_KEY_FILE is required outside test mode: an ephemeral key would invalidate tokens on restart and between replicas")
 	}
 	return s, nil
+}
+
+func loopback(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// SigningKey derives the HMAC key of cursors and calendar tokens from the persistent key
+// material (domain-separated), so they survive restarts and work on every replica. Test mode
+// without key material uses a random per-process key (nil).
+func (s Settings) SigningKey() []byte {
+	if s.WebhookKey == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte("aforo-signer-v1:" + s.WebhookKey))
+	return sum[:]
 }
 
 // envOrFile reads NAME, or the file named by NAME_FILE (container secrets).

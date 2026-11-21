@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -48,6 +49,8 @@ type Dispatcher struct {
 	client   *http.Client
 	wake     chan struct{}
 	alive    atomic.Bool
+	slots    chan struct{} // at most maxParallel attempts in flight
+	inFlight sync.WaitGroup
 }
 
 // New builds a dispatcher with an HTTP/1.1 client that never follows redirects and, outside
@@ -57,22 +60,22 @@ func New(out *Dispatcher) *Dispatcher {
 		out.Resolve = security.DefaultResolver
 	}
 	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	if !out.TestMode {
+		// Checked before the TCP connect (DNS rebinding guard; security review S7).
+		dialer.Control = func(_, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil || !security.GlobalIP(ap.Addr()) {
+				return errors.New("webhook target resolved to a non-global address")
+			}
+			return nil
+		}
+	}
 	transport := &http.Transport{
 		Proxy:               nil,
 		ForceAttemptHTTP2:   false,
 		TLSNextProto:        map[string]func(string, *tls.Conn) http.RoundTripper{},
 		MaxIdleConnsPerHost: maxParallel,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := dialer.DialContext(ctx, network, addr)
-			if err != nil || out.TestMode {
-				return conn, err
-			}
-			if ap, perr := netip.ParseAddrPort(conn.RemoteAddr().String()); perr != nil || !security.GlobalIP(ap.Addr()) {
-				_ = conn.Close()
-				return nil, errors.New("webhook target resolved to a non-global address")
-			}
-			return conn, nil
-		},
+		DialContext:         dialer.DialContext,
 	}
 	out.client = &http.Client{
 		Timeout:       timeout,
@@ -80,6 +83,7 @@ func New(out *Dispatcher) *Dispatcher {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	out.wake = make(chan struct{}, 1)
+	out.slots = make(chan struct{}, maxParallel)
 	return out
 }
 
@@ -94,10 +98,11 @@ func (d *Dispatcher) Wake() {
 // Alive reports whether the loop runs (readiness).
 func (d *Dispatcher) Alive() bool { return d.alive.Load() }
 
-// Run loops until ctx ends.
+// Run loops until ctx ends, then waits for the attempts in flight.
 func (d *Dispatcher) Run(ctx context.Context) {
 	d.alive.Store(true)
 	defer d.alive.Store(false)
+	defer d.inFlight.Wait()
 	t := time.NewTicker(poll)
 	defer t.Stop()
 	for {
@@ -107,7 +112,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case <-t.C:
 		case <-d.wake:
 		}
-		if _, err := d.RunOnce(ctx); err != nil && ctx.Err() == nil {
+		if _, err := d.dispatch(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("outbox dispatch failed", "error", err)
 		}
 	}
@@ -119,54 +124,103 @@ type job struct {
 	secret   string
 }
 
-// RunOnce sends every due head delivery (at most maxParallel) and returns how many it sent.
+// RunOnce starts every due attempt that fits in the free slots and waits for them (tests).
 func (d *Dispatcher) RunOnce(ctx context.Context) (int, error) {
-	now := time.Now().UnixMilli()
-	due, err := d.Store.R.DueDeliveries(ctx, db.DueDeliveriesParams{NowMs: now, MaxJobs: maxParallel})
+	n, err := d.dispatch(ctx)
+	d.inFlight.Wait()
+	return n, err
+}
+
+// fair picks due heads round-robin across organizations, so one tenant's slow or dead endpoints
+// cannot take every slot (security review S3).
+func fair(due []db.WebhookDelivery, n int) []db.WebhookDelivery {
+	byOrg := map[string][]db.WebhookDelivery{}
+	var orgs []string
+	for _, d := range due {
+		if _, seen := byOrg[d.OrgID]; !seen {
+			orgs = append(orgs, d.OrgID)
+		}
+		byOrg[d.OrgID] = append(byOrg[d.OrgID], d)
+	}
+	var out []db.WebhookDelivery
+	for len(out) < n {
+		progressed := false
+		for _, o := range orgs {
+			if len(out) < n && len(byOrg[o]) > 0 {
+				out = append(out, byOrg[o][0])
+				byOrg[o] = byOrg[o][1:]
+				progressed = true
+			}
+		}
+		if !progressed {
+			break
+		}
+	}
+	return out
+}
+
+// dispatch leases due heads into free slots and starts their attempts without waiting: a slow
+// receiver only holds its own slot (code review C3). A delivery that cannot be leased is skipped,
+// never the whole round (C2).
+func (d *Dispatcher) dispatch(ctx context.Context) (int, error) {
+	free := maxParallel - len(d.slots)
+	if free <= 0 {
+		return 0, nil
+	}
+	due, err := d.Store.R.DueDeliveries(ctx, db.DueDeliveriesParams{NowMs: time.Now().UnixMilli(), MaxJobs: 50})
 	if err != nil {
 		return 0, err
 	}
-	var jobs []job
-	for _, dl := range due {
-		var j *job
-		err := d.Store.Write(ctx, func(q *db.Queries) error {
-			if _, err := q.LeaseDelivery(ctx, db.LeaseDeliveryParams{
-				LeaseUntil: time.Now().Add(lease).UnixMilli(), ID: dl.ID, NowMs: time.Now().UnixMilli(),
-			}); err != nil {
-				return err
-			}
-			w, err := q.GetWebhook(ctx, dl.WebhookID)
-			if err != nil {
-				return err
-			}
-			secret, err := d.Box.Open(w.SealedSecret)
-			if err != nil {
-				return err
-			}
-			j = &job{delivery: dl, url: w.Url, secret: secret}
-			return nil
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			continue // leased by another replica, or the webhook was deleted
-		}
+	started := 0
+	for _, dl := range fair(due, free) {
+		j, err := d.lease(ctx, dl)
 		if err != nil {
-			return 0, err
+			if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
+				slog.Error("webhook lease failed", "delivery", dl.ID, "error", err)
+			}
+			continue
 		}
-		jobs = append(jobs, *j)
-	}
-	var wg sync.WaitGroup
-	for _, j := range jobs {
-		wg.Add(1)
+		d.slots <- struct{}{}
+		d.inFlight.Add(1)
+		started++
 		go func(j job) {
-			defer wg.Done()
-			status := d.send(ctx, j)
-			if err := d.record(ctx, j.delivery.ID, status); err != nil && ctx.Err() == nil {
+			defer d.inFlight.Done()
+			defer func() { <-d.slots }()
+			status := 0
+			if j.secret != "" {
+				status = d.send(ctx, j)
+			}
+			if err := d.record(context.WithoutCancel(ctx), j.delivery.ID, status); err != nil {
 				slog.Error("webhook record failed", "delivery", j.delivery.ID, "error", err)
 			}
-		}(j)
+		}(*j)
 	}
-	wg.Wait()
-	return len(jobs), nil
+	return started, nil
+}
+
+// lease takes the delivery for this process. A secret that cannot be opened is a failed attempt
+// (empty secret), so the delivery backs off instead of blocking the queue.
+func (d *Dispatcher) lease(ctx context.Context, dl db.WebhookDelivery) (*job, error) {
+	var j *job
+	err := d.Store.Write(ctx, func(q *db.Queries) error {
+		if _, err := q.LeaseDelivery(ctx, db.LeaseDeliveryParams{
+			LeaseUntil: time.Now().Add(lease).UnixMilli(), ID: dl.ID, NowMs: time.Now().UnixMilli(),
+		}); err != nil {
+			return err
+		}
+		w, err := q.GetWebhook(ctx, dl.WebhookID)
+		if err != nil {
+			return err
+		}
+		secret, err := d.Box.Open(w.SealedSecret)
+		if err != nil {
+			slog.Error("webhook secret cannot be opened (AFORO_WEBHOOK_SECRET_KEY changed?)", "webhook", w.ID)
+			secret = ""
+		}
+		j = &job{delivery: dl, url: w.Url, secret: secret}
+		return nil
+	})
+	return j, err
 }
 
 // send performs one attempt; 0 means a transport error (or the SSRF guard refused the URL).

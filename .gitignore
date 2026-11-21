@@ -6,3 +6,4 @@ coverage.out
 *.test
 .env
 evidence/local/
+deploy/secrets/

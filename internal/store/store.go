@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo)
@@ -83,14 +84,16 @@ func (s *Store) Close() error {
 	return errors.Join(s.reader.Close(), s.writer.Close())
 }
 
-// Ping checks both pools (readiness).
-func (s *Store) Ping(ctx context.Context) error {
-	return errors.Join(s.writer.PingContext(ctx), s.reader.PingContext(ctx))
-}
+// Ping checks the reader pool (readiness): the single writer may be busy with a long write,
+// which is not a reason to take the instance out of rotation (code review C5).
+func (s *Store) Ping(ctx context.Context) error { return s.reader.PingContext(ctx) }
 
-// MigrationVersion is the applied goose version (readiness).
+// MigrationVersion is the applied goose version (readiness), read through the reader pool.
 func (s *Store) MigrationVersion(ctx context.Context) (int64, error) {
-	return goose.GetDBVersionContext(ctx, s.writer)
+	var v int64
+	err := s.reader.QueryRowContext(ctx,
+		"SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = 1").Scan(&v)
+	return v, err
 }
 
 // Write runs fn inside the writer transaction; any error rolls back. Errors of kind *Keep
@@ -100,12 +103,18 @@ func (s *Store) Write(ctx context.Context, fn func(q *db.Queries) error) error {
 	if err != nil {
 		return err
 	}
+	committed := false
+	defer func() { // a panic in fn must not leave the single writer inside a transaction (C12)
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	ferr := fn(db.New(tx))
 	var keep *Keep
 	if ferr != nil && !errors.As(ferr, &keep) {
-		_ = tx.Rollback()
 		return ferr
 	}
+	committed = true
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -263,4 +272,16 @@ func LoadSeed(ctx context.Context, q *db.Queries, seed *contract.Seed, passwordH
 		}
 	}
 	return nil
+}
+
+// Purge deletes expired idempotency records and refresh tokens (code review C13). Deliveries
+// and audit entries are kept: they are the organization's history.
+func (s *Store) Purge(ctx context.Context, now time.Time) error {
+	stamp := domain.FormatStore(now)
+	return s.Write(ctx, func(q *db.Queries) error {
+		if err := q.PurgeIdempotency(ctx, stamp); err != nil {
+			return err
+		}
+		return q.PurgeRefreshTokens(ctx, stamp)
+	})
 }

@@ -30,6 +30,8 @@ make e2e             # perfil completo de conformidad contra dos instancias nuev
 ```
 
 Sin `make`: `python scripts/run_ci.py ci | e2e | eval | load`. `make doctor` explica qué falta.
+Puertos en 127.0.0.1: 20480 API en modo prueba, 20481 instancia sin modo prueba, 20486 Jaeger
+(fase Docker), 20490 receptor local (reservado).
 
 ## Arquitectura
 
@@ -66,11 +68,18 @@ Por qué esto y no `SELECT … FOR UPDATE` (lo que eligió L01): [ADR 0001](docs
 [0002](docs/adr/0002-sqlc-and-local-lite.md) sqlc en lugar de ORM, SQLite en modo local ·
 [0003](docs/adr/0003-redis-only-for-what-can-be-lost.md) Redis solo para lo que se puede perder ·
 [0004](docs/adr/0004-hand-written-handlers.md) handlers escritos a mano por la precedencia de errores ·
-[0005](docs/adr/0005-toolchain-and-operations.md) versiones, operación y fase Docker.
+[0005](docs/adr/0005-toolchain-and-operations.md) versiones, operación y fase Docker ·
+[0006](docs/adr/0006-local-lite-to-postgres-mapping.md) correspondencia entre el modo local y PostgreSQL.
+
+Qué prueban hoy las carreras: en local cada mutación pasa por el escritor único de SQLite, así que
+prueban que los casos de uso se mantienen exactos bajo tráfico HTTP concurrente; el `UPDATE`
+condicional frente a transacciones concurrentes de PostgreSQL lo prueban las pruebas con la etiqueta
+`docker`.
 
 ## Cómo se construyó
 
-Lo construyó un agente de IA (Claude) en una sesión, a partir de las fichas R1, el contrato y el
+Todo el código y la documentación los escribió un agente de IA (Claude) en una sesión (100 %
+generado); la revisión del dueño se limita a los ADR marcados `revisable-por-miguel`. Se construyó a partir de las fichas R1, el contrato y el
 oráculo de referencia de la spec, con cada paso registrado en [`devlog/`](devlog/) (tokens, tiempo,
 errores): ver [`docs/development-report.md`](docs/development-report.md). Las revisiones
 independientes están en [`docs/reviews/`](docs/reviews/).

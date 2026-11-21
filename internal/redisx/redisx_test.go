@@ -63,7 +63,7 @@ func TestWindowExpiresInRealTime(t *testing.T) {
 func TestBadURL(t *testing.T) {
 	_, err := Open("not a url")
 	require.Error(t, err)
-	r, err := Open("redis://127.0.0.1:1/0")
+	r, err := Open("redis://127.0.0.1:1/0", "secret")
 	require.NoError(t, err)
 	require.Error(t, r.Ping(context.Background()))
 	require.NoError(t, r.Close())

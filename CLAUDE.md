@@ -1,0 +1,22 @@
+# Aforo API · Go / Gin (l04-ref-api-go-gin)
+
+The Aforo booking API (contract r1-aforo-spec v1.0.0, pinned in `.aforo-spec`) in Go / Gin. One
+conditional UPDATE decides every booking (ADR 0001). This file is context for coding agents, not a
+security boundary.
+
+Tracking: follow seguimiento-v2 (Trysac/00c-mirador/standard/seguimiento-v2.md).
+Keep mirador.yaml, STATE.md and odd/tasks/*.md in that exact shape; update them in the same
+commit that changes the state. Anything that needs Miguel is `needs-miguel`, never a note
+inside `done`. No secrets or client data in these files.
+
+## Hard rules
+
+- The contract wins: never edit `.aforo-spec`; ambiguities become issues on Trysac/r1-aforo-spec.
+  Where the spec is open, follow its reference oracle (ADR 0004).
+- Error precedence of spec §3.1 is explicit in each handler; keep it.
+- No Docker (protocol §3.0): local-lite is SQLite + embedded miniredis; PostgreSQL code is written
+  and its tests carry the `docker` build tag (`odd/tasks/docker-phase.md`).
+- Validation is local: `python scripts/run_ci.py ci` (pre-push runs it); `e2e` before merging.
+- Commits: repo-local identity (Miguel, GitHub noreply address); no co-author trailers.
+- Every session, error and validation goes to `devlog/` (schema `devlog.v1`).
+- Ports: 20480 test mode, 20481 non-test probe, 20490 local receiver (block 20400-20499).

@@ -44,3 +44,9 @@ SELECT * FROM calendar_tokens WHERE id = @id;
 
 -- name: RevokeCalendarToken :exec
 UPDATE calendar_tokens SET revoked = 1 WHERE id = @id;
+
+-- name: PurgeIdempotency :exec
+DELETE FROM idempotency_records WHERE expires_at <= @now;
+
+-- name: PurgeRefreshTokens :exec
+DELETE FROM refresh_tokens WHERE expires_at <= @now;

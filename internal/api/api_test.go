@@ -30,7 +30,7 @@ func TestOperationalEndpoints(t *testing.T) {
 	e.expect(e.do("GET", "/healthz", nil), 200)
 	r := e.expect(e.do("GET", "/readyz", nil), 200)
 	require.Equal(t, "ok", r.str("checks", "store"))
-	require.Equal(t, "1", r.str("checks", "migration"))
+	require.Equal(t, "2", r.str("checks", "migration"))
 	r = e.expect(e.do("GET", "/openapi.json", nil), 200)
 	require.Equal(t, "Aforo API", r.str("info", "title"))
 	r = e.expect(e.do("GET", "/.well-known/jwks.json", nil), 200)

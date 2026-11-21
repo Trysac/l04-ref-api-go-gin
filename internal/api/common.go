@@ -26,7 +26,10 @@ var (
 func newID() string { return uuid.Must(uuid.NewV7()).String() }
 
 // txState collects what a write transaction did that matters after the commit.
-type txState struct{ emitted bool }
+type txState struct {
+	emitted bool
+	subs    map[string][]db.WebhookSubscription // active subscriptions per org, read once per tx (C6)
+}
 
 // tx runs fn in the writer transaction (ADR 0002). Problems roll back; the dispatcher is woken
 // after a commit that created deliveries.
@@ -131,13 +134,20 @@ func (s *Server) audit(ctx context.Context, q *db.Queries, r *req, orgID, action
 // emit writes the outbox rows of one change in the same transaction (spec §3.6): one delivery
 // per active subscription of the organization that listens to eventType.
 func (s *Server) emit(ctx context.Context, q *db.Queries, r *req, st *txState, orgID, eventType, resourceID string, data map[string]any) error {
-	subs, err := q.ActiveWebhooks(ctx, orgID)
-	if err != nil {
-		return err
+	subs, cached := st.subs[orgID]
+	if !cached {
+		var err error
+		if subs, err = q.ActiveWebhooks(ctx, orgID); err != nil {
+			return err
+		}
+		if st.subs == nil {
+			st.subs = map[string][]db.WebhookSubscription{}
+		}
+		st.subs[orgID] = subs
 	}
-	now := s.now()
 	payloadID := newID()
 	var body []byte
+	var err error
 	for _, w := range subs {
 		var events []string
 		_ = json.Unmarshal([]byte(w.Events), &events)
@@ -163,7 +173,6 @@ func (s *Server) emit(ctx context.Context, q *db.Queries, r *req, st *txState, o
 		}
 		st.emitted = true
 	}
-	_ = now
 	return nil
 }
 
