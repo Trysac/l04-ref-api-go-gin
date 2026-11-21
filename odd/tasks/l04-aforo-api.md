@@ -18,6 +18,7 @@ Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (pie
 - S9 Conformance (family §6): 100 % Hurl, 0 Schemathesis failures, exact race invariants, ZAP without High, own line coverage ≥ 85 %.
 - S10 Docs: ADRs "UPDATE condicional frente a FOR UPDATE", "sqlc en lugar de ORM", "Redis solo para lo que se puede perder"; README EN/ES; `aforo.impl.yaml`.
 - S11 Protocol obligations: devlog v1, seguimiento-v2, `portfolio.yaml`, local gates, §9.
+- S12 Contract 1.1.0 (`r1-aforo-spec` tag `v1.1.0`, `docs/spec.md` RN-09, RN-12, RN-13, RN-14, §3.8): #7 a `PATCH` (event, venue or member) that changes no field is a no-op that keeps `version` and the ETag, writes no audit entry and emits no webhook; #15 `DTSTART`/`DTEND` in UTC, `YYYYMMDDTHHMMSSZ`, with no `TZID` and no `VTIMEZONE`; #16, #17, #18 already compliant, proved by the suite.
 
 ## Tasks
 | ID | Task | Specs | Route | Status | Commit |
@@ -31,6 +32,7 @@ Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (pie
 | T7 | Conformance green (fast and full) | S9 | inline | done (fast 246/246, full 344/344) | 0dc8360 |
 | T8 | Unit and integration tests, own race, fuzzing, lint, govulncheck, coverage gate | S7 | inline | done (85.4 % lines, 76 tests) | 4c627cc, 1ec2487 |
 | T9 | README EN/ES, ADRs, manifests, reviews, release | S10, S11 | inline | done (reviews resolved, full 344/344 on 1ec2487, tag v1.0.0) | 4c627cc, 1ec2487 |
+| T12 | Follow contract 1.1.0: #7 no-op PATCH, #15 UTC iCal, pin #16-#18 with tests, spec pin and results | S12 | inline | done (RED then GREEN; ci green; full 350/350 on 8d9151c; tag v1.0.1) | 7366137, 8d9151c |
 | T10 | Review ADRs tagged revisable-por-miguel (0002-0006) | S10 | user | needs-miguel (accept or change each ADR) | |
 | T11 | Make the repository public when decided | S1 | user | needs-miguel (kept private by Miguel's instruction) | |
 
@@ -38,3 +40,4 @@ Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (pie
 - L1 (2026-11-21) Request (Miguel, AskUserQuestion), verbatim: "Yes, L51 → L04 → L02 → L08".
 - L2 (2026-11-21) Toolchains approved by Miguel: Go, .NET, Ruby per project; then sqlc, uv + Python 3.13 and the spec's npm packages ("Yes, all of them").
 - L3 (2026-11-21) Git identity decided by Miguel (AskUserQuestion), verbatim: "Keep the noreply" (repo-local `Miguel <id+Trysac@users.noreply.github.com>`).
+- L4 (2026-11-21) Brief from the R1 manager session: bring L04 to spec 1.1.0 (#7 and #15 change; #16, #17, #18 expected compliant), branch `feat/spec-1.1`, tag the next patch. Kept the noreply identity per L3. Pre-existing fuzz finding fixed in 8d9151c (E008). Gate green; full suite 350/350 (acceptance 59, security 135, webhooks 6, race 5, contract 47, newman 98).

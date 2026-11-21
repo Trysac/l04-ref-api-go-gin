@@ -34,3 +34,17 @@
 - Shell heredocs mangled escapes again (E005, as in L51): write files with the editor only.
 - Ask the reviewers' questions earlier: "what happens on restart?" and "what if Redis is down?"
   were cheap to answer at design time.
+
+## 2026-11-21 (session S002, contract 1.1.0)
+
+- Brought L04 to r1-aforo-spec 1.1.0 on `feat/spec-1.1`: a no-op `PATCH` of an event, venue or
+  member keeps version and ETag with no audit entry and no webhook (#7); the iCal feed is UTC with
+  no `TZID` or `VTIMEZONE` (#15). New tests failed first, then passed. #16, #17 and #18 were
+  already compliant and are now pinned by tests.
+- The fuzzer found a pre-existing parser gap (E008): an offset could push year 0000 out of range
+  in UTC. ParseWire now rejects UTC years outside 0001-9999.
+- Environment: the gates need `GOTOOLCHAIN=go1.27.4` on this machine (E006), golangci-lint and
+  govulncheck were reinstalled from `scripts/doctor.py` (E007), and the suite's fixed receiver
+  port 29101 collided with L02's concurrent run (E009): suite runs must be serialized.
+- Full profile 350/350 on 8d9151c; result `results/L04/2026-11-21.json` regenerated from the
+  evidence with the spec's `conformance_from_summary`. Released v1.0.1.

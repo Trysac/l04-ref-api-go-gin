@@ -1,7 +1,7 @@
 # Aforo API Go Gin — state
 
-Last update: 2026-11-21 (v1.0.0 released; full conformance 344/344 on 1ec2487; repo private)
-Phase: F6 — Released 1.0.0; publication and Docker phase wait on Miguel
+Last update: 2026-11-21 (v1.0.1 follows contract 1.1.0; full conformance 350/350 on 8d9151c; repo private)
+Phase: F6 — Released 1.0.1 (contract 1.1.0); publication and Docker phase wait on Miguel
 
 ## Waiting on Miguel
 - Review ADRs 0002-0006 tagged revisable-por-miguel (since 2026-11-21; ref odd/tasks/l04-aforo-api.md T10)
@@ -18,4 +18,5 @@ none
 | Block | Content | Status | Verify |
 |---|---|---|---|
 | B1 | Full Aforo contract 1.0.0 in Go / Gin, green on the conformance suite | done (344/344, v1.0.0) | `python scripts/run_ci.py ci && python scripts/run_ci.py e2e` |
+| B2 | Contract 1.1.0 (#7 no-op PATCH, #15 UTC iCal; #16-#18 pinned) | done (350/350, v1.0.1) | `python scripts/run_ci.py ci && python scripts/run_ci.py e2e` |
 | DP | Docker phase (PostgreSQL, Redis, replicas, image, ZAP, -race, bench) | needs-miguel | `odd/tasks/docker-phase.md` |
