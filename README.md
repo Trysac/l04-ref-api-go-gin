@@ -1,0 +1,99 @@
+# Aforo API · Go / Gin
+
+[Español](README.es.md)
+
+A booking API for events with limited seats (talks, workshops, rooms) that never sells a seat it
+does not have. It implements the shared [Aforo contract 1.0.0](https://github.com/Trysac/r1-aforo-spec)
+(OpenAPI 3.1, 41 operations) in Go and is graded by the family's black-box conformance suite.
+This is the R1 twin of **performance and minimal footprint**: one atomic SQL `UPDATE` decides
+every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas.
+
+## Result on the conformance suite
+
+| Profile | Result | Evidence |
+|---|---|---|
+| Full (acceptance, security, webhooks, race with 300 clients on 50 seats, Schemathesis with 500 examples per operation, Newman) | **344 / 344** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
+| Fast (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
+| Own tests | Go unit and integration tests, own race with 500 goroutines, fuzzing, ≥ 85 % lines | `make test` |
+
+Latency figures (p95, maximum RPS with 1 and 2 replicas) need PostgreSQL and the two-replica stack:
+they come with the docker phase ([`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md)).
+
+## Start in 3 commands
+
+Go 1.27 (per user), Python 3 and `uv` for the suite. No Docker needed for local-lite.
+
+```bash
+make spec            # pin r1-aforo-spec v1.0.0 in .aforo-spec and install the suite
+make up              # API in test mode on 127.0.0.1:20480 (SQLite + embedded Redis)
+make e2e             # full conformance profile against two fresh instances
+```
+
+Without `make`: `python scripts/run_ci.py ci | e2e | eval | load`. `make doctor` explains what is
+missing.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  c[client] --> g[Gin router: 405, 413, 401, 429]
+  g --> h[handlers: 404, 403, 400, 422, 428/412, 409]
+  h -->|reads| r[(SQLite readers, WAL)]
+  h -->|one transaction per mutation| w[(SQLite single writer)]
+  h --> rd[(Redis: rate limits, in-flight keys)]
+  w -->|outbox rows| o[dispatcher goroutine]
+  o -->|HMAC-signed POST| hook[webhook receivers]
+```
+
+- `cmd/aforo`: process wiring, graceful shutdown, OpenTelemetry when configured.
+- `internal/api`: one handler per contract operation, problems (RFC 9457), validation against the
+  embedded OpenAPI, pagination, views.
+- `internal/domain`: pure rules RN-01…RN-08, JSON Patch, CSV, iCal.
+- `internal/store`: sqlc queries (`db/queries`), goose migrations (`db/migrations`), seed loader.
+- `internal/redisx`, `internal/webhook`, `internal/security`, `internal/config`.
+- Production design: PostgreSQL 18 (`db/postgres/schema.sql`), Redis 8, two replicas behind Caddy
+  (`compose.yaml`), distroless image (`Dockerfile`).
+
+## Concurrency strategy
+
+```sql
+UPDATE events SET seats_taken = seats_taken + @seats
+WHERE id = @id AND status = 'published' AND seats_taken + @seats <= capacity
+RETURNING seats_taken;
+```
+
+No row back means the seats do not fit: a second conditional `UPDATE` tries the waitlist, and no
+row there is `409 event-full`. A `CHECK (seats_taken <= capacity)` is the safety net and a partial
+unique index enforces one active booking per user. Idempotency keys are claimed in Redis
+(`SET NX PX 30000`) and recorded, with the exact response bytes, in the booking transaction.
+Why this and not `SELECT … FOR UPDATE` (L01's choice): [ADR 0001](docs/adr/0001-conditional-update.md).
+
+## Decisions
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-conditional-update.md) | One conditional UPDATE instead of a row lock |
+| [0002](docs/adr/0002-sqlc-and-local-lite.md) | sqlc instead of an ORM; SQLite single writer in local-lite |
+| [0003](docs/adr/0003-redis-only-for-what-can-be-lost.md) | Redis only for what can be lost (fixed windows, in-flight markers) |
+| [0004](docs/adr/0004-hand-written-handlers.md) | Hand-written handlers to keep the spec's error precedence |
+| [0005](docs/adr/0005-toolchain-and-operations.md) | Versions, operations defaults, what waits for Docker |
+
+## How it was built
+
+Built by an AI coding agent (Claude) in one session, from the R1 sheets, the contract and the
+spec's reference oracle, with every step logged in [`devlog/`](devlog/) (tokens, time, errors):
+see [`docs/development-report.md`](docs/development-report.md). Independent agent reviews are in
+[`docs/reviews/`](docs/reviews/). The owner reviews the ADRs marked `revisable-por-miguel`.
+
+## Limitations
+
+- Local-lite runs on SQLite with one writer; PostgreSQL 18, Redis 8, the two-replica demo, the
+  image, ZAP, `-race` and the bench are the docker phase.
+- `go test -race` needs cgo, which this Windows setup lacks; concurrency is verified by the suite's
+  race layer and an own 500-goroutine race.
+- No public deployment: the API is a local demo (R1 sheet).
+
+## Work with me
+
+Need a backend that holds up under concurrency, or a second opinion on one? See the
+[portfolio hub](https://github.com/Trysac).

@@ -34,7 +34,7 @@ func FromEnv() (Settings, error) {
 		Port:            env("AFORO_PORT", "8080"),
 		RedisURL:        os.Getenv("AFORO_REDIS_URL"),
 		JWTKeyFile:      os.Getenv("AFORO_JWT_PRIVATE_KEY_FILE"),
-		WebhookKey:      os.Getenv("AFORO_WEBHOOK_SECRET_KEY"),
+		WebhookKey:      envOrFile("AFORO_WEBHOOK_SECRET_KEY"),
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		TrustedProxies:  map[string]bool{},
 		ShutdownTimeout: 15 * time.Second,
@@ -49,6 +49,9 @@ func FromEnv() (Settings, error) {
 		}
 	}
 	db := os.Getenv("AFORO_DB_URL")
+	if strings.HasPrefix(db, "postgres://") || strings.HasPrefix(db, "postgresql://") {
+		return s, errors.New("AFORO_DB_URL: the PostgreSQL adapter is docker-phase task D1; local-lite uses a SQLite file path")
+	}
 	db = strings.TrimPrefix(strings.TrimPrefix(db, "sqlite://"), "file:")
 	if db == "" {
 		db = filepath.Join(os.TempDir(), fmt.Sprintf("aforo-l04-%s.db", s.Port))
@@ -73,6 +76,19 @@ func FromEnv() (Settings, error) {
 		slog.Warn("AFORO_JWT_PRIVATE_KEY_FILE not set: an ephemeral signing key is used, tokens die with the process and replicas cannot share them")
 	}
 	return s, nil
+}
+
+// envOrFile reads NAME, or the file named by NAME_FILE (container secrets).
+func envOrFile(name string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	if path := os.Getenv(name + "_FILE"); path != "" {
+		if raw, err := os.ReadFile(path); err == nil { //nolint:gosec // operator-provided secret path
+			return strings.TrimSpace(string(raw))
+		}
+	}
+	return ""
 }
 
 func env(name, fallback string) string {

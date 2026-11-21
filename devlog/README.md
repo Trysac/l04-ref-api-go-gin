@@ -15,9 +15,9 @@ method.
 Regenerate the report (`docs/development-report.md` + SVG charts in `docs/img/`):
 
 ```bash
-make report
+python scripts/devlog_report.py   # or: make report
 ```
 
-The pre-push hook (`scripts/prepush.py`) skips the rerun only when the last `make ci` line
+The pre-push hook (`scripts/prepush.py`) skips the rerun only when the last `ci` line
 is green for an ancestor commit and every change since then is under `devlog/` (committing
 the ci line would otherwise loop forever).

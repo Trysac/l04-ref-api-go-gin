@@ -1,0 +1,5 @@
+schema: mirador.v1
+code: "L04"
+name: Aforo API Go Gin
+phase: F5
+phase_goal: "Conformance green; reviews and release 1.0.0"

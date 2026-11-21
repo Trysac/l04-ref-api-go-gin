@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -42,4 +44,18 @@ func TestRefusals(t *testing.T) {
 	t.Setenv("AFORO_CLOCK_FIXED", "yesterday")
 	_, err = FromEnv()
 	require.ErrorContains(t, err, "AFORO_CLOCK_FIXED")
+}
+
+func TestSecretFileAndPostgresURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k")
+	require.NoError(t, os.WriteFile(path, []byte("from-file\n"), 0o600))
+	t.Setenv("AFORO_TEST_MODE", "")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", "")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY_FILE", path)
+	s, err := FromEnv()
+	require.NoError(t, err)
+	require.Equal(t, "from-file", s.WebhookKey)
+	t.Setenv("AFORO_DB_URL", "postgres://u:p@h/db")
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "docker-phase")
 }

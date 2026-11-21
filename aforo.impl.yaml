@@ -1,0 +1,27 @@
+# Aforo implementation manifest (schema r1-impl.v1, r1-aforo-spec contract/schemas/r1-impl.v1.json).
+schema: r1-impl.v1
+id: L04
+repo: l04-ref-api-go-gin
+kind: api
+conformsTo: 1.x
+stack:
+  language: { name: go, version: "1.27.4" }
+  framework: { name: gin, version: 1.12.0 }
+  libraries:
+    - { name: sqlc, version: 1.31.1 }
+    - { name: goose, version: 3.30.1 }
+    - { name: modernc-sqlite, version: 1.62.0 }
+    - { name: go-redis, version: 9.23.0 }
+    - { name: golang-jwt, version: 5.3.1 }
+database: { name: postgresql, version: "18" }
+concurrencyStrategy:
+  name: atomic-conditional-update
+  adr: docs/adr/0001-conditional-update.md
+  notes: "UPDATE events SET seats_taken = seats_taken + $2 WHERE ... AND seats_taken + $2 <= capacity RETURNING; no row means waitlist or full"
+commands:
+  up: make up # local-lite (SQLite + embedded Redis); compose.yaml with PostgreSQL 18 and Redis 8 in the docker phase
+  seed: make seed
+  test: make test
+  conformance: make e2e
+  bench: make bench
+port: 8080

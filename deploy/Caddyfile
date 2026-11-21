@@ -1,0 +1,14 @@
+# Docker phase: one entry point, two replicas (sheet §6); security headers at the edge (§8).
+:8080 {
+	reverse_proxy api1:8080 api2:8080 {
+		lb_policy round_robin
+		health_uri /readyz
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	@metrics path /metrics
+	respond @metrics 404
+}

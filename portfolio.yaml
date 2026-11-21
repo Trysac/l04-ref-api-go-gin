@@ -1,0 +1,43 @@
+# Manifest for the Portfolio Hub (doc 06 §6.1, mesh block §6 bis).
+schemaVersion: 1
+id: l04-ref-api-go-gin
+title: Aforo API · Go / Gin
+tagline: A booking API in Go that never oversells, decided by one atomic UPDATE
+type: application
+domains: [api-design, concurrency, reference-architecture]
+status: prototype
+featured: false
+period: { start: '2026-11', end: null }
+role: Architect and sole engineer
+stack: [go, gin, sqlc, sqlite, redis]
+links:
+  repo: https://github.com/Trysac/l04-ref-api-go-gin
+  demo: null
+  video: null
+  caseStudy: hub
+problem: 'Booking systems oversell under concurrency; the Aforo suite fires 300 simultaneous clients at a 50-seat event.'
+outcomes:
+  - 'Full Aforo conformance profile 344/344 (acceptance, security, webhooks, race with 300 clients, Schemathesis, Newman): evidence/2026-11-21/conformance-L04.json.'
+  - 'Own race with 500 goroutines: exactly 50 confirmed, 25 waitlisted, 425 event-full.'
+evidence:
+  - { kind: conformance, source: evidence/2026-11-21/conformance-L04.json, date: '2026-11-21' }
+highlights: [conditional-update, sqlc, redis-rate-limit, conformance-suite]
+visibility: public
+draft: true
+commercial:
+  name: Aforo API Go
+  nameValidated: false
+  elevatorPitch: 'A Go/Gin implementation of the Aforo contract where one conditional UPDATE keeps an exact seat count while 300 clients book at once.'
+  proofs:
+    - 'Aforo conformance suite report in evidence/'
+  audience: 'Platform and high-throughput backend teams; technical due diligence clients'
+  differentiator: 'Graded by an external black-box suite with a concurrency race, not by its own tests'
+  hook: 'Can one SQL statement stop 300 simultaneous bookings from overselling 50 seats?'
+  keywords: [go, gin, sqlc, concurrency, conformance]
+mesh:
+  provides: [aforo-api-go]
+  consumes: [aforo-contract, aforo-conformance-suite]
+  keys: []
+  resources: []
+  tech: auto
+  related: [r1-aforo-spec, l01-ref-api-spring-boot]

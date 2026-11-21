@@ -1,4 +1,4 @@
-"""pre-push gate (protocol §3.4): run `make ci` unless it already validated this code.
+"""pre-push gate (protocol §3.4): run the ci target unless it already validated this code.
 
 `make ci` appends its result to devlog/ci.jsonl, so committing that line creates a new commit
 that would need another run (an endless loop). The gate is skipped only when the last
@@ -54,8 +54,8 @@ def main() -> int:
     if already_validated():
         print("pre-push: last make ci is green and only devlog/ changed since; skipping rerun")
         return 0
-    make = shutil.which("make") or "make"
-    return subprocess.run([make, "ci"], cwd=ROOT, check=False).returncode
+    return subprocess.run([sys.executable, str(ROOT / "scripts" / "run_ci.py"), "ci"], cwd=ROOT,
+                          check=False).returncode
 
 
 if __name__ == "__main__":
