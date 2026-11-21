@@ -47,7 +47,7 @@ func TestSeedAndCounters(t *testing.T) {
 	}
 	v, err := st.MigrationVersion(ctx)
 	require.NoError(t, err)
-	require.Equal(t, int64(2), v)
+	require.Equal(t, int64(3), v)
 	require.NoError(t, st.Ping(ctx))
 	require.NotEmpty(t, seed.Fixtures.Events["northwindFull"])
 }

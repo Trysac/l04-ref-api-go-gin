@@ -74,6 +74,17 @@ type IdempotencyRecord struct {
 	ExpiresAt       pgtype.Timestamptz
 }
 
+type Invitation struct {
+	Seq       int64
+	ID        string
+	OrgID     string
+	Email     string
+	Role      string
+	Status    string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
 type Membership struct {
 	Seq       int64
 	OrgID     string

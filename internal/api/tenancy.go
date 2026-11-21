@@ -1,8 +1,6 @@
 package api
 
 import (
-	"database/sql"
-	"errors"
 	"strings"
 	"time"
 
@@ -96,44 +94,6 @@ func listMembers(s *Server, r *req) (*reply, error) {
 		return nil, err
 	}
 	return ok(200, p), nil
-}
-
-func addMember(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
-		ctx := r.ctx()
-		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
-		if err != nil {
-			return nil, err
-		}
-		if err := requireRole(me, ownerRole); err != nil {
-			return nil, err
-		}
-		data, err := s.validated(r, "MembershipCreate")
-		if err != nil {
-			return nil, err
-		}
-		u, err := q.GetUserByEmail(ctx, strings.ToLower(data.str("email")))
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, invalid("/email", "user_unknown") // issue #3: the oracle answers 422
-		} else if err != nil {
-			return nil, err
-		}
-		if _, err := q.GetMembership(ctx, db.GetMembershipParams{OrgID: me.OrgID, UserID: u.ID}); err == nil {
-			return nil, problem("member-exists")
-		}
-		if err := q.CreateMembership(ctx, db.CreateMembershipParams{OrgID: me.OrgID, UserID: u.ID,
-			Role: data.str("role"), Version: 1, CreatedAt: s.storeNow()}); err != nil {
-			return nil, err
-		}
-		m, err := q.GetMembership(ctx, db.GetMembershipParams{OrgID: me.OrgID, UserID: u.ID})
-		if err != nil {
-			return nil, err
-		}
-		if err := s.audit(ctx, q, r, me.OrgID, "membership.create", "membership", u.ID, domain.CreationPatch(memberWire(m)), false); err != nil {
-			return nil, err
-		}
-		return memberReply(201, m, "Location", apiBase+"/orgs/"+me.OrgID+"/members/"+u.ID), nil
-	})
 }
 
 func getMember(s *Server, r *req) (*reply, error) {

@@ -293,13 +293,15 @@ func (s *Server) write(g *gin.Context, r *req, rep *reply, started time.Time) {
 type handler func(s *Server, r *req) (*reply, error)
 
 type route struct {
-	method   string
-	path     string // gin syntax
-	h        handler
-	auth     bool
-	ipLimit  string
-	testOnly bool
-	re       *regexp.Regexp
+	method  string
+	path    string // gin syntax
+	h       handler
+	auth    bool
+	ipLimit string
+	// userLimit is an extra per-user policy after `user` (spec 2.0 §3.5: `invite` on addMember).
+	userLimit string
+	testOnly  bool
+	re        *regexp.Regexp
 }
 
 // endpoint applies the order of the oracle and spec §3.1/§3.5: 413, test-only 404, per-IP
@@ -354,6 +356,18 @@ func (s *Server) endpoint(rt route) gin.HandlerFunc {
 				} else {
 					slog.Warn("rate limit unavailable", "error", lerr)
 				}
+				if rt.userLimit != "" { // counted on every request that passed `user`, whatever its outcome
+					q := userQuota[rt.userLimit]
+					d, lerr := s.Redis.Hit(r.ctx(), rt.userLimit, r.userID, q.n, q.window)
+					if lerr == nil {
+						rate = mergeLimits(rate, d.Headers)
+						if !d.Allowed {
+							return nil, problem("rate-limited")
+						}
+					} else {
+						slog.Warn("rate limit unavailable", "error", lerr)
+					}
+				}
 			}
 			return rt.h(s, r)
 		}()
@@ -375,6 +389,32 @@ func (s *Server) endpoint(rt route) gin.HandlerFunc {
 }
 
 var ipQuota = map[string]int{"login": 10, "register": 10, "refresh": 30}
+
+// userQuota are the extra per-user policies (spec 2.0 §3.5).
+var userQuota = map[string]struct {
+	n      int
+	window time.Duration
+}{"invite": {20, 600 * time.Second}}
+
+// mergeLimits lists two policies of one request in each RateLimit header (spec §3.5); the
+// second policy's Retry-After wins.
+func mergeLimits(first, second map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range first {
+		out[k] = v
+	}
+	for _, name := range []string{"RateLimit-Policy", "RateLimit"} {
+		if out[name] == "" {
+			out[name] = second[name]
+		} else {
+			out[name] += ", " + second[name]
+		}
+	}
+	if v, ok := second["Retry-After"]; ok {
+		out["Retry-After"] = v
+	}
+	return out
+}
 
 func (s *Server) authenticate(r *req) error {
 	h, _ := r.header("Authorization")

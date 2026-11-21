@@ -322,7 +322,7 @@ func redeliver(s *Server, r *req) (*reply, error) {
 
 // ---------------------------------------------------------------- audit (RN-12)
 
-var auditTypes = []string{"organization", "membership", "venue", "event", "booking", "webhook", "calendar_token"}
+var auditTypes = []string{"organization", "membership", "invitation", "venue", "event", "booking", "webhook", "calendar_token"}
 
 func listAudit(s *Server, r *req) (*reply, error) {
 	q := s.Store.R

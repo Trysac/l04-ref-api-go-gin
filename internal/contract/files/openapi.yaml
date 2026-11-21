@@ -1,11 +1,11 @@
 openapi: 3.1.1
 info:
   title: Aforo API
-  version: 1.1.0
+  version: 2.0.0
   summary: Capacity-limited bookings for talks, workshops, rooms and classes.
   description: |
     Single contract shared by every Aforo implementation (R1 family). Normative rules are
-    numbered RN-01..RN-14 and cross-referenced with `x-aforo-rules`; the prose of each rule
+    numbered RN-01..RN-15 and cross-referenced with `x-aforo-rules`; the prose of each rule
     lives in `docs/spec.md`. Every rule has at least one case in the conformance suite.
 
     Wire conventions: all timestamps are UTC RFC 3339; errors are `application/problem+json`
@@ -28,6 +28,8 @@ tags:
     description: The authenticated user.
   - name: orgs
     description: Organizations (tenants) and their members.
+  - name: invitations
+    description: Uniform invitations to join an organization (RN-15).
   - name: venues
     description: Places where events happen, each with an IANA time zone.
   - name: events
@@ -171,6 +173,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/me/invitations:
+    get:
+      tags: [me, invitations]
+      operationId: listMyInvitations
+      summary: My pending invitations
+      description: |
+        The caller's `pending`, unexpired invitations, matched by email (case-insensitive),
+        newest first. Each item adds the organization name as `orgName` (RN-15).
+      x-aforo-rules: [RN-15]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of invitations.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyInvitationPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/me/invitations/{invitationId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/InvitationId'
+    post:
+      tags: [me, invitations]
+      operationId: acceptInvitation
+      summary: Accept an invitation
+      description: |
+        Creates the caller's membership with the invited role and marks the invitation
+        `accepted` (audited `invitation.accept` and `membership.create`, actor the caller).
+        Anything that is not a `pending`, unexpired invitation addressed to the caller's email
+        answers `404` (unknown, another user's, expired, revoked or already accepted). A caller
+        who is already a member of the organization gets `409 member-exists` (RN-15).
+      x-aforo-rules: [RN-15, RN-12]
+      responses:
+        '201':
+          description: Membership created.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   # ------------------------------------------------------------------ orgs
   /api/v1/orgs:
     get:
@@ -263,33 +317,90 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
     post:
-      tags: [orgs]
+      tags: [invitations]
       operationId: addMember
-      summary: Add a member
-      description: Adds an existing user (by email) with a role. Requires `owner`.
-      x-aforo-rules: [RN-12]
+      summary: Invite a member
+      description: |
+        Requires `owner`. Spec 2.0 (RN-15): always answers `202` with an `Invitation`, whether or
+        not the email has an account and whether or not it is already a member, so an owner
+        cannot probe which emails exist. The membership is created when the invitee accepts. A
+        repeat for the same email while an invitation is `pending` returns that invitation
+        unchanged (same `id`, same `role`). Limited to 20 requests per user per 10 minutes
+        (policy `invite`, spec 3.5).
+      x-aforo-rules: [RN-15, RN-12]
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/MembershipCreate' }
       responses:
-        '201':
-          description: Membership created.
+        '202':
+          description: Invitation accepted for delivery (new, or the pending one for this email).
           headers:
             X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
-            ETag: { $ref: '#/components/headers/ETag' }
             Location: { $ref: '#/components/headers/Location' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Membership' }
+              schema: { $ref: '#/components/schemas/Invitation' }
         '400': { $ref: '#/components/responses/MalformedRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [invitations]
+      operationId: listInvitations
+      summary: List invitations
+      description: Requires `owner`. Newest first (RN-15). `status` filters by the wire status.
+      x-aforo-rules: [RN-15]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          description: Only invitations in this wire status.
+          schema: { $ref: '#/components/schemas/InvitationStatus' }
+      responses:
+        '200':
+          description: A page of invitations.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationPage' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/orgs/{orgId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/InvitationId'
+    delete:
+      tags: [invitations]
+      operationId: revokeInvitation
+      summary: Revoke an invitation
+      description: |
+        Requires `owner`. Revokes a `pending` invitation (`204`, audited `invitation.revoke`).
+        Idempotent: revoking a `revoked` or `expired` invitation answers `204` and writes no
+        audit entry; an `accepted` one is `409 invalid-transition`; an unknown invitation or
+        one of another organization is `404` (RN-15).
+      x-aforo-rules: [RN-15, RN-12]
+      responses:
+        '204':
+          description: Invitation revoked.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/orgs/{orgId}/members/{userId}:
     parameters:
@@ -903,7 +1014,7 @@ paths:
       tags: [calendar]
       operationId: revokeCalendarToken
       summary: Revoke a calendar feed token
-      description: Requires `owner`. Tokens are immutable, so no `If-Match` is needed. Idempotent (spec 1.1) - revoking an already revoked token answers `204` and writes no second audit entry; an unknown token or another user's token is `404`.
+      description: Requires `owner`. Tokens are immutable, so no `If-Match` is needed. Idempotent (spec 1.1) - revoking an already revoked token answers `204` and writes no second audit entry; an unknown token or another organization's token is `404`. Tokens belong to the organization, so any owner may revoke any of them.
       x-aforo-rules: [RN-13, RN-12]
       responses:
         '204':
@@ -1405,6 +1516,12 @@ components:
       required: true
       description: Booking id.
       schema: { type: string, format: uuid }
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      description: Invitation id.
+      schema: { type: string, format: uuid }
     WebhookId:
       name: webhookId
       in: path
@@ -1580,7 +1697,7 @@ components:
       description: Booking status.
     AuditResourceType:
       type: string
-      enum: [organization, membership, venue, event, booking, webhook, calendar_token]
+      enum: [organization, membership, invitation, venue, event, booking, webhook, calendar_token]
       description: Audited resource type.
     WebhookEventType:
       type: string
@@ -1730,7 +1847,7 @@ components:
         createdAt: { $ref: '#/components/schemas/Timestamp' }
     MembershipCreate:
       type: object
-      description: Add an existing user.
+      description: Invite an email to the organization with a role (RN-15).
       additionalProperties: false
       required: [email, role]
       properties:
@@ -1749,6 +1866,54 @@ components:
       required: [data, nextCursor]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/Membership' } }
+        nextCursor: { type: [string, 'null'] }
+
+    InvitationStatus:
+      type: string
+      enum: [pending, accepted, revoked, expired]
+      description: '`expired` is derived: a `pending` invitation whose `expiresAt` is not after now.'
+    Invitation:
+      type: object
+      description: |
+        An invitation to join an organization (RN-15). It never carries a user id, a display
+        name or anything that depends on whether the email has an account.
+      additionalProperties: false
+      required: [id, orgId, email, role, status, createdAt, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email, description: Normalized to lower case. }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/InvitationStatus' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+    InvitationPage:
+      type: object
+      description: Page of invitations.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Invitation' } }
+        nextCursor: { type: [string, 'null'] }
+    MyInvitation:
+      type: object
+      description: An invitation addressed to the caller, with the organization name.
+      additionalProperties: false
+      required: [id, orgId, orgName, email, role, status, createdAt, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        orgName: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/InvitationStatus' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+    MyInvitationPage:
+      type: object
+      description: Page of the caller's invitations.
+      required: [data, nextCursor]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/MyInvitation' } }
         nextCursor: { type: [string, 'null'] }
 
     Venue:

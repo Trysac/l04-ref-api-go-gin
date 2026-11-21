@@ -3,8 +3,8 @@
 [English](README.md)
 
 Una API de reservas para eventos con cupo (charlas, talleres, salas) que nunca vende una plaza
-que no tiene. Implementa el [contrato común Aforo 1.1.0](https://github.com/Trysac/r1-aforo-spec)
-(OpenAPI 3.1, 41 operaciones) en Go y la califica la suite de conformidad de caja negra de la
+que no tiene. Implementa el [contrato común Aforo 2.0.0](https://github.com/Trysac/r1-aforo-spec)
+(OpenAPI 3.1, 45 operaciones) en Go y la califica la suite de conformidad de caja negra de la
 familia. Es el gemelo de **rendimiento y huella mínima** de R1: un solo `UPDATE` atómico decide
 cada reserva, SQL tipado con sqlc y Redis para el límite de tasa compartido entre réplicas.
 
@@ -24,7 +24,7 @@ réplicas: llegan con la fase Docker ([`odd/tasks/docker-phase.md`](odd/tasks/do
 Go 1.27 (por usuario), Python 3 y `uv` para la suite. El modo local no necesita Docker.
 
 ```bash
-make spec            # fija r1-aforo-spec v1.1.0 en .aforo-spec e instala la suite
+make spec            # fija r1-aforo-spec v2.0.0 en .aforo-spec e instala la suite
 make up              # API en modo prueba en 127.0.0.1:20480 (SQLite + Redis embebido)
 make e2e             # perfil completo de conformidad contra dos instancias nuevas
 ```

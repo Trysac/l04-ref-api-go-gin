@@ -151,7 +151,7 @@ func storeTS(wire string) string {
 
 var resetOrder = []string{
 	"webhook_deliveries", "audit_entries", "calendar_tokens", "idempotency_records",
-	"refresh_tokens", "revoked_families", "bookings", "events", "venues", "memberships",
+	"refresh_tokens", "revoked_families", "bookings", "events", "venues", "invitations", "memberships",
 	"webhook_subscriptions", "organizations", "users",
 }
 

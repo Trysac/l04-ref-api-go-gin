@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.1.0] — 2026-11-21
+
+Follows contract r1-aforo-spec 2.0.0 (pin `v2.0.0`, embedded OpenAPI 2.0.0, `conformsTo: 2.x`).
+Issue #3: `addMember` becomes a uniform invitation (RN-15), so no owner can probe which emails
+have an account.
+
+### Changed (breaking for API clients)
+
+- `POST /orgs/{orgId}/members` always answers `202` with an `Invitation` (`Location:
+  /api/v1/orgs/{orgId}/invitations/{id}`, no `ETag`), whatever the email: known, unknown or
+  already a member. It never reads the users table. A repeat while pending returns the same
+  invitation (same id, role unchanged, not audited). The `422 /email user_unknown` and
+  `409 member-exists` answers and the `membership.create` audit at add time are gone; it writes
+  `invitation.create`.
+- New per-user limit `invite`: 20 `addMember` requests per 600 s, counted for every request
+  that passes the `user` limit whatever its outcome, listed with `user` in the RateLimit headers;
+  the 21st is `429 rate-limited` with `Retry-After`. `/__test__/reset` clears it.
+
+### Added
+
+- `GET /orgs/{orgId}/invitations` (owner, newest first, `?status=` on the wire status, `expired`
+  derived) and `DELETE /orgs/{orgId}/invitations/{id}` (pending `204` audited
+  `invitation.revoke`; revoked or expired `204` with no audit; accepted `409
+  invalid-transition`; unknown or foreign `404`).
+- `GET /me/invitations` (the caller's pending, unexpired invitations with `orgName`) and
+  `POST /me/invitations/{id}/accept` (`201 Membership` with `ETag` and `Location`; audits
+  `invitation.accept` and `membership.create` with the invitee as actor; anything else `404`;
+  already a member `409 member-exists`).
+- Migration `00003_invitations` (SQLite) and `00002_invitations` (PostgreSQL design, schema.sql
+  in step); `/__test__/reset` empties the table.
+
+### Unchanged, pinned
+
+- Calendar tokens stay organization-scoped (2.0.0 erratum to #16): any owner may revoke any
+  token of the organization.
+
 ## [1.0.1] — 2026-11-21
 
 Follows contract r1-aforo-spec 1.1.0 (pin `v1.1.0`, embedded OpenAPI 1.1.0).

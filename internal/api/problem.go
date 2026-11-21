@@ -132,7 +132,6 @@ var fieldMessages = map[string][2]string{ // [en, es]
 	"start_before_end": {"start must be before end", "start debe ser anterior a end"},
 	"venue_unknown":    {"Unknown venue", "Sede desconocida"},
 	"timezone":         {"Unknown time zone", "Zona horaria desconocida"},
-	"user_unknown":     {"No user with this email", "No existe un usuario con este correo"},
 	"url_private":      {"URL resolves to a private or loopback address", "La URL apunta a una dirección privada o local"},
 }
 

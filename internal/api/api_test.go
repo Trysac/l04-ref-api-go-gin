@@ -30,7 +30,7 @@ func TestOperationalEndpoints(t *testing.T) {
 	e.expect(e.do("GET", "/healthz", nil), 200)
 	r := e.expect(e.do("GET", "/readyz", nil), 200)
 	require.Equal(t, "ok", r.str("checks", "store"))
-	require.Equal(t, "2", r.str("checks", "migration"))
+	require.Equal(t, "3", r.str("checks", "migration"))
 	r = e.expect(e.do("GET", "/openapi.json", nil), 200)
 	require.Equal(t, "Aforo API", r.str("info", "title"))
 	r = e.expect(e.do("GET", "/.well-known/jwks.json", nil), 200)
@@ -137,10 +137,12 @@ func TestTenancyAndMembers(t *testing.T) {
 	e.expect(e.do("GET", e.nw("/members/"+e.user("liam")), nil, "auth", emma), 403, "forbidden")
 	e.expect(e.do("GET", e.nw("/members/"+e.user("lucia")), nil, "auth", emma), 404, "not-found")
 
-	e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "nobody@aforo.example", "role": "member"}, "auth", ava), 422, "validation-failed")
-	e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "emma@aforo.example", "role": "member"}, "auth", ava), 409, "member-exists")
+	// Spec 2.0 (RN-15): addMember invites; the invitee accepts (spec20_test.go covers it all).
+	e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "nobody@aforo.example", "role": "member"}, "auth", ava), 202)
+	e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "emma@aforo.example", "role": "member"}, "auth", ava), 202)
 	e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "lucia@aforo.example", "role": "member"}, "auth", noah), 403, "forbidden")
-	r = e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "lucia@aforo.example", "role": "staff"}, "auth", ava), 201)
+	r = e.expect(e.do("POST", e.nw("/members"), map[string]any{"email": "lucia@aforo.example", "role": "staff"}, "auth", ava), 202)
+	r = e.expect(e.do("POST", "/api/v1/me/invitations/"+r.str("id")+"/accept", nil, "auth", e.token("lucia")), 201)
 	tag := r.h.Get("ETag")
 	lucia := e.nw("/members/" + e.user("lucia"))
 

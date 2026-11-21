@@ -25,6 +25,7 @@ type Querier interface {
 	CreateBooking(ctx context.Context, arg CreateBookingParams) error
 	CreateDelivery(ctx context.Context, arg CreateDeliveryParams) error
 	CreateEvent(ctx context.Context, arg CreateEventParams) error
+	CreateInvitation(ctx context.Context, arg CreateInvitationParams) error
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) error
 	CreateOrg(ctx context.Context, arg CreateOrgParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
@@ -44,6 +45,7 @@ type Querier interface {
 	GetDelivery(ctx context.Context, id string) (WebhookDelivery, error)
 	GetEvent(ctx context.Context, id string) (Event, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyRecord, error)
+	GetInvitation(ctx context.Context, id string) (Invitation, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error)
 	GetOrg(ctx context.Context, id string) (Organization, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
@@ -62,7 +64,9 @@ type Querier interface {
 	ListDeliveries(ctx context.Context, webhookID string) ([]WebhookDelivery, error)
 	ListEventBookings(ctx context.Context, eventID string) ([]Booking, error)
 	ListMembers(ctx context.Context, orgID string) ([]ListMembersRow, error)
+	ListMyInvitations(ctx context.Context, arg ListMyInvitationsParams) ([]ListMyInvitationsRow, error)
 	ListOrgEvents(ctx context.Context, orgID string) ([]Event, error)
+	ListOrgInvitations(ctx context.Context, orgID string) ([]Invitation, error)
 	ListPublishedEvents(ctx context.Context, orgID string) ([]Event, error)
 	ListUserBookings(ctx context.Context, arg ListUserBookingsParams) ([]Booking, error)
 	ListUserMemberships(ctx context.Context, userID string) ([]ListUserMembershipsRow, error)
@@ -70,6 +74,7 @@ type Querier interface {
 	ListVenues(ctx context.Context, orgID string) ([]Venue, error)
 	ListWebhooks(ctx context.Context, orgID string) ([]WebhookSubscription, error)
 	MarkRefreshUsed(ctx context.Context, tokenHash string) error
+	PendingInvitation(ctx context.Context, arg PendingInvitationParams) (Invitation, error)
 	PurgeIdempotency(ctx context.Context, now pgtype.Timestamptz) error
 	PurgeRefreshTokens(ctx context.Context, now pgtype.Timestamptz) error
 	RecordAttempt(ctx context.Context, arg RecordAttemptParams) error
@@ -88,6 +93,7 @@ type Querier interface {
 	SetBookingStatus(ctx context.Context, arg SetBookingStatusParams) error
 	SetCounters(ctx context.Context, arg SetCountersParams) error
 	SetEventStatus(ctx context.Context, arg SetEventStatusParams) error
+	SetInvitationStatus(ctx context.Context, arg SetInvitationStatusParams) error
 	SetMemberRole(ctx context.Context, arg SetMemberRoleParams) error
 	SlugTaken(ctx context.Context, slug string) (bool, error)
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) error

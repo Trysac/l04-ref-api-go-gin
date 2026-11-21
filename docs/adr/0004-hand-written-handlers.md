@@ -23,7 +23,9 @@ pre-validation cannot know; L01 reached the same conclusion (its ADR-0002).
   **embedded** OpenAPI (JSON Schema 2020-12, santhosh-tekuri/jsonschema), so the contract stays
   the source of truth. A test fails when the embedded copy drifts from the pinned spec.
 - On open spec issues where L01 and the spec's reference oracle disagree, L04 follows the oracle:
-  #3 an unknown email on addMember is `422 /email`.
+  #3 an unknown email on addMember was `422 /email` until spec 2.0.0 closed #3 (L04 1.1.0):
+  `addMember` is now a uniform `202` invitation that never reads the users table (RN-15), and
+  the `invite` limit runs right after the `user` limit in `endpoint` (route field `userLimit`).
 - Spec 1.1.0 settled #7, #15, #16, #17 and #18, and L04 follows it: a no-op PATCH (event, venue,
   member) keeps version and ETag with no audit entry and no webhook (#7, changed in L04 1.0.1;
   1.0.0 bumped the version as the oracle did then), the iCal feed is UTC with no `TZID` or

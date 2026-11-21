@@ -14,6 +14,10 @@ func (s *Server) operations() []route {
 	const org = "/api/v1/orgs/:orgId"
 	public := func(m, p string, h handler, ip string) route { return route{method: m, path: p, h: h, ipLimit: ip} }
 	authed := func(m, p string, h handler) route { return route{method: m, path: p, h: h, auth: true} }
+	// limited adds a per-user policy evaluated right after `user` (spec 2.0 §3.5, `invite`).
+	limited := func(m, p string, h handler, policy string) route {
+		return route{method: m, path: p, h: h, auth: true, userLimit: policy}
+	}
 	test := func(m, p string, h handler) route { return route{method: m, path: p, h: h, testOnly: true} }
 	return []route{
 		public(http.MethodPost, "/api/v1/auth/register", register, "register"),
@@ -21,14 +25,18 @@ func (s *Server) operations() []route {
 		public(http.MethodPost, "/api/v1/auth/refresh", refresh, "refresh"),
 		authed(http.MethodPost, "/api/v1/auth/logout", logout),
 		authed(http.MethodGet, "/api/v1/me", getMe),
+		authed(http.MethodGet, "/api/v1/me/invitations", listMyInvitations),
+		authed(http.MethodPost, "/api/v1/me/invitations/:invitationId/accept", acceptInvitation),
 		authed(http.MethodGet, "/api/v1/orgs", listOrgs),
 		authed(http.MethodPost, "/api/v1/orgs", createOrg),
 		authed(http.MethodGet, org, getOrg),
 		authed(http.MethodGet, org+"/members", listMembers),
-		authed(http.MethodPost, org+"/members", addMember),
+		limited(http.MethodPost, org+"/members", addMember, "invite"),
 		authed(http.MethodGet, org+"/members/:userId", getMember),
 		authed(http.MethodPatch, org+"/members/:userId", updateMember),
 		authed(http.MethodDelete, org+"/members/:userId", removeMember),
+		authed(http.MethodGet, org+"/invitations", listInvitations),
+		authed(http.MethodDelete, org+"/invitations/:invitationId", revokeInvitation),
 		authed(http.MethodGet, org+"/venues", listVenues),
 		authed(http.MethodPost, org+"/venues", createVenue),
 		authed(http.MethodGet, org+"/venues/:venueId", getVenue),
