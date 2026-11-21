@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.1] — 2026-11-21
+
+Follows contract r1-aforo-spec 1.1.0 (pin `v1.1.0`, embedded OpenAPI 1.1.0).
+
+### Changed
+
+- #7 (RN-09, RN-12): a `PATCH` of an event, a venue or a member that changes no field is a
+  no-op. After the same checks (auth, validation, `If-Match`, editability) it answers `200` with
+  the current representation, keeps `version` and the ETag, writes no audit entry and emits no
+  webhook.
+- #15 (RN-13): the iCal feed writes `DTSTART`/`DTEND` in UTC (`YYYYMMDDTHHMMSSZ`) with no
+  `TZID` and no `VTIMEZONE`.
+
+### Already compliant, now pinned by tests
+
+- #16: revoking a revoked calendar token answers `204` with no second audit entry.
+- #17: delivery `lastAttemptAt`/`nextAttemptAt` use the business clock.
+- #18: a replay keeps its recorded `Content-Language`; `Accept-Language` is ranked by q.
+
 ## [1.0.0] — 2026-11-21
 
 ### Added

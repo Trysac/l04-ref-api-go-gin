@@ -177,6 +177,9 @@ func updateMember(s *Server, r *req) (*reply, error) {
 			return nil, err
 		}
 		role := data.str("role")
+		if role == target.Role {
+			return memberReply(200, target), nil // no-op: same version and ETag, no audit (spec 1.1, #7)
+		}
 		if target.Role == "owner" && role != "owner" {
 			if n, err := q.CountOwners(ctx, me.OrgID); err != nil {
 				return nil, err
@@ -355,6 +358,9 @@ func updateVenue(s *Server, r *req) (*reply, error) {
 		}
 		if data.has("timezone") {
 			next.Timezone = data.str("timezone")
+		}
+		if next == v {
+			return venueReply(200, v), nil // no-op: same version and ETag, no audit (spec 1.1, #7)
 		}
 		before := venueWire(v)
 		if err := q.UpdateVenue(ctx, db.UpdateVenueParams{Name: next.Name, Address: next.Address, Timezone: next.Timezone,

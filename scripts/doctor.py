@@ -37,7 +37,7 @@ def main() -> int:
         exe = find(tool)
         report(bool(exe), tool, version([exe, *args]) if exe else "", fix)
     spec = ROOT / ".aforo-spec" / "pyproject.toml"
-    report(spec.exists(), "pinned spec (.aforo-spec)", "present", "make spec (clones ../r1-aforo-spec at v1.0.0)")
+    report(spec.exists(), "pinned spec (.aforo-spec)", "present", "make spec (clones ../r1-aforo-spec at v1.1.0)")
     hooks = version(["git", "config", "core.hooksPath"])
     report(hooks == ".githooks", "pre-push hook", "installed", "git config core.hooksPath .githooks")
     for status, name, detail in checks:

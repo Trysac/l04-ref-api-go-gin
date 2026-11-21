@@ -58,7 +58,7 @@ func revokeCalendarToken(s *Server, r *req) (*reply, error) {
 		if err := requireRole(me, ownerRole); err != nil {
 			return nil, err
 		}
-		if rec.Revoked == 0 { // revoking twice is 204 (issue #16, the oracle's answer)
+		if rec.Revoked == 0 { // revoking twice is 204 with no second audit entry (spec 1.1, #16)
 			if err := q.RevokeCalendarToken(ctx, rec.ID); err != nil {
 				return nil, err
 			}
@@ -111,7 +111,7 @@ func calendarFeed(s *Server, r *req) (*reply, error) {
 			desc = &e.Description.String
 		}
 		feed = append(feed, domain.FeedEvent{ID: e.ID, Title: e.Title, Description: desc,
-			Start: domain.ParseStore(e.StartAt), End: domain.ParseStore(e.EndAt), Timezone: v.Timezone,
+			Start: domain.ParseStore(e.StartAt), End: domain.ParseStore(e.EndAt),
 			VenueName: v.Name, UpdatedAt: domain.ParseStore(e.UpdatedAt)})
 	}
 	return &reply{status: 200, raw: []byte(domain.RenderCalendar(org.Name, feed, s.now())),

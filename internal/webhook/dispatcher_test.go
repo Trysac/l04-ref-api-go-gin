@@ -124,6 +124,7 @@ func TestFailureSchedulesRetryAndRedeliverReattempts(t *testing.T) {
 	require.Equal(t, "pending", d.Status)
 	require.Equal(t, int64(500), d.ResponseStatus.Int64)
 	require.Equal(t, "2027-03-01T12:01:00.000000Z", d.NextAttemptAt.String, "1 minute back-off")
+	require.Equal(t, "2027-03-01T12:00:00.000000Z", d.LastAttemptAt.String, "business clock (spec 1.1, #17)")
 	require.Greater(t, d.DueUnixMs, time.Now().Add(50*time.Second).UnixMilli())
 	n, _ := f.d.RunOnce(context.Background())
 	require.Zero(t, n, "not due yet")

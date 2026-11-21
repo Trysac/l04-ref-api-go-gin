@@ -4,7 +4,7 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 PY ?= python
-SPEC_TAG ?= v1.0.0
+SPEC_TAG ?= v1.1.0
 # A sibling checkout when present, otherwise the GitHub repository.
 SPEC_REPO ?= $(if $(wildcard ../r1-aforo-spec/.git),../r1-aforo-spec,https://github.com/Trysac/r1-aforo-spec.git)
 TARGET ?= http://127.0.0.1:20480

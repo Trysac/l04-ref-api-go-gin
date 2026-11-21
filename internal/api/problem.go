@@ -148,7 +148,7 @@ func fieldMessage(key, lang string) string {
 }
 
 // negotiate picks es or en from Accept-Language: highest q first, ties keep header order,
-// q=0 skipped, primary subtag decides; default en (the oracle's rule, issue #18 discussion).
+// q=0 skipped, primary subtag decides; default en (RN-14, spec 1.1, #18).
 func negotiate(header string) string {
 	type ranked struct {
 		q     float64

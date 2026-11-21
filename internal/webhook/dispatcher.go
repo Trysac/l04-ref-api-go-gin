@@ -246,7 +246,7 @@ func (d *Dispatcher) send(ctx context.Context, j job) int {
 }
 
 // record stores the attempt: 2xx succeeded; otherwise retry with back-off or fail after 7.
-// lastAttemptAt / nextAttemptAt use the business clock like the oracle (issue #17); the due
+// lastAttemptAt / nextAttemptAt use the business clock (spec 1.1 §3.8, #17); the due
 // time itself is real time.
 func (d *Dispatcher) record(ctx context.Context, id string, status int) error {
 	return d.Store.Write(ctx, func(q *db.Queries) error {

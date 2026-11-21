@@ -115,18 +115,19 @@ func TestICal(t *testing.T) {
 	desc := "Line one\nline; two, three \\ end"
 	cal := RenderCalendar("Org, Inc.", []FeedEvent{
 		{ID: "e1", Title: strings.Repeat("Título largo ", 10), Description: &desc, Start: t0, End: t0.Add(time.Hour),
-			Timezone: "America/Toronto", VenueName: "Hall", UpdatedAt: t0},
-		{ID: "e2", Title: "Lima", Start: t0, End: t0.Add(time.Hour), Timezone: "America/Lima", VenueName: "Sala", UpdatedAt: t0},
+			VenueName: "Hall", UpdatedAt: t0},
+		{ID: "e2", Title: "Lima", Start: t0, End: t0.Add(time.Hour), VenueName: "Sala", UpdatedAt: t0},
 	}, t0)
 	require.Contains(t, cal, "X-WR-CALNAME:Org\\, Inc.\r\n")
 	require.Contains(t, cal, "UID:e1@aforo\r\n")
-	require.Contains(t, cal, "DTSTART;TZID=America/Toronto:20270301T070000\r\n")
-	require.Contains(t, cal, "DTSTART;TZID=America/Lima:20270301T070000\r\n")
-	require.Contains(t, cal, "TZOFFSETTO:-0500")
+	// Spec 1.1 (#15, RN-13): DTSTART/DTEND in UTC, no TZID and no VTIMEZONE.
+	require.Contains(t, cal, "DTSTART:20270301T120000Z\r\n")
+	require.Contains(t, cal, "DTEND:20270301T130000Z\r\n")
+	require.NotContains(t, cal, "TZID")
+	require.NotContains(t, cal, "VTIMEZONE")
 	require.Contains(t, cal, `DESCRIPTION:Line one\nline\; two\, three \\ end`)
 	for _, line := range strings.Split(cal, "\r\n") {
 		require.LessOrEqual(t, len(line), 75, line)
 	}
 	require.True(t, strings.HasSuffix(cal, "END:VCALENDAR\r\n"))
-	require.Equal(t, "+0530", formatOffset(5*3600+30*60))
 }

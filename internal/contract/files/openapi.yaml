@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: Aforo API
-  version: 1.0.0
+  version: 1.1.0
   summary: Capacity-limited bookings for talks, workshops, rooms and classes.
   description: |
     Single contract shared by every Aforo implementation (R1 family). Normative rules are
@@ -481,7 +481,7 @@ paths:
       operationId: listEvents
       summary: List events
       description: |
-        Sorted by `start` ascending, then `id`. Members see `published`, `cancelled` and
+        Sorted by `start` ascending, then creation order (spec §3.3). Members see `published`, `cancelled` and
         `finished` events; `staff` and `owner` also see `draft` events.
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -522,7 +522,7 @@ paths:
       tags: [events]
       operationId: createEvent
       summary: Create an event
-      description: Requires `owner`. Created as `draft`; `start` must be in the future and before `end`.
+      description: Requires `owner`. Created as `draft`; `start` must be in the future and before `end`. A `venueId` that does not exist or belongs to another organization answers `422 validation-failed` on `/venueId`.
       x-aforo-rules: [RN-12]
       requestBody:
         required: true
@@ -693,7 +693,7 @@ paths:
       tags: [bookings]
       operationId: listEventBookings
       summary: List bookings of an event
-      description: Requires `staff` or `owner`. Sorted by `createdAt`, then `id`.
+      description: Requires `staff` or `owner`. Sorted by `createdAt`, then creation order (spec §3.3).
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -903,7 +903,7 @@ paths:
       tags: [calendar]
       operationId: revokeCalendarToken
       summary: Revoke a calendar feed token
-      description: Requires `owner`. Tokens are immutable, so no `If-Match` is needed.
+      description: Requires `owner`. Tokens are immutable, so no `If-Match` is needed. Idempotent (spec 1.1) - revoking an already revoked token answers `204` and writes no second audit entry; an unknown token or another user's token is `404`.
       x-aforo-rules: [RN-13, RN-12]
       responses:
         '204':
@@ -922,7 +922,8 @@ paths:
       operationId: getCalendarFeed
       summary: iCalendar feed
       description: |
-        Public feed of `published` events (RFC 5545, `TZID` from the venue). Authenticated only
+        Public feed of `published` events (RFC 5545; `DTSTART`/`DTEND` in UTC, no `TZID`, no
+        `VTIMEZONE`, spec 1.1). Authenticated only
         by the `token` query parameter; an invalid or revoked token is `404`.
       x-aforo-rules: [RN-13]
       security: []
@@ -1078,7 +1079,7 @@ paths:
       operationId: redeliverWebhook
       x-aforo-rules: [WEBHOOK-DELIVERY]
       summary: Redeliver a delivery
-      description: Requires `owner`. Schedules one immediate attempt of the same delivery (same id and payload, fresh signature timestamp); `attempts` grows by one when it runs.
+      description: Requires `owner`. Schedules one immediate attempt of the same delivery (same id and payload, fresh signature timestamp); `attempts` grows by one when it runs. Answers `202` with the delivery, `pending` unless an attempt is already in flight (spec §3.6).
       responses:
         '202':
           description: Redelivery queued.
@@ -1949,8 +1950,8 @@ components:
         status: { type: string, enum: [pending, succeeded, failed] }
         attempts: { type: integer, minimum: 0, description: 'Automatic attempts are at most 7; each redelivery adds one.' }
         responseStatus: { type: [integer, 'null'] }
-        lastAttemptAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
-        nextAttemptAt: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        lastAttemptAt: { description: 'Business clock (spec 3.8).', oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        nextAttemptAt: { description: 'Business clock (spec 3.8); the retry itself is scheduled on real time.', oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
     WebhookDeliveryPage:
       type: object

@@ -23,8 +23,13 @@ pre-validation cannot know; L01 reached the same conclusion (its ADR-0002).
   **embedded** OpenAPI (JSON Schema 2020-12, santhosh-tekuri/jsonschema), so the contract stays
   the source of truth. A test fails when the embedded copy drifts from the pinned spec.
 - On open spec issues where L01 and the spec's reference oracle disagree, L04 follows the oracle:
-  #3 an unknown email on addMember is `422 /email`, #16 revoking a revoked calendar token is
-  `204`, #7 a no-op PATCH still bumps the version, #18 `Accept-Language` is ranked by q-value.
+  #3 an unknown email on addMember is `422 /email`.
+- Spec 1.1.0 settled #7, #15, #16, #17 and #18, and L04 follows it: a no-op PATCH (event, venue,
+  member) keeps version and ETag with no audit entry and no webhook (#7, changed in L04 1.0.1;
+  1.0.0 bumped the version as the oracle did then), the iCal feed is UTC with no `TZID` or
+  `VTIMEZONE` (#15, changed in 1.0.1), revoking a revoked calendar token is `204` with no second
+  audit entry (#16), delivery timestamps use the business clock (#17) and `Accept-Language` is
+  ranked by q-value with replays keeping their recorded `Content-Language` (#18).
 
 ## Consequences
 

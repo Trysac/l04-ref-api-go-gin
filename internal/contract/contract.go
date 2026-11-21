@@ -1,4 +1,4 @@
-// Package contract embeds the Aforo contract 1.0.0 (OpenAPI, problem catalog, seed) copied from
+// Package contract embeds the Aforo contract 1.1.0 (OpenAPI, problem catalog, seed) copied from
 // the pinned r1-aforo-spec checkout. contract_test.go fails if the copies drift from it.
 package contract
 

@@ -217,12 +217,18 @@ func updateEvent(s *Server, r *req) (*reply, error) {
 		if data.has("waitlistEnabled") {
 			wl = map[bool]int64{true: 1, false: 0}[data.boolean("waitlistEnabled", false)]
 		}
-		if err := q.UpdateEvent(ctx, db.UpdateEventParams{
+		params := db.UpdateEventParams{
 			Title: title, Description: desc, StartAt: domain.FormatStore(start), EndAt: domain.FormatStore(end),
 			Capacity: capacity, WaitlistEnabled: wl,
 			CancellationWindowMinutes: data.int("cancellationWindowMinutes", e.CancellationWindowMinutes),
 			UpdatedAt:                 s.storeNow(), ID: e.ID,
-		}); err != nil {
+		}
+		if params.Title == e.Title && params.Description == e.Description && params.StartAt == e.StartAt &&
+			params.EndAt == e.EndAt && params.Capacity == e.Capacity && params.WaitlistEnabled == e.WaitlistEnabled &&
+			params.CancellationWindowMinutes == e.CancellationWindowMinutes {
+			return s.eventReply(200, e), nil // no-op: same version and ETag, no audit, no webhook (spec 1.1, #7)
+		}
+		if err := q.UpdateEvent(ctx, params); err != nil {
 			return nil, err
 		}
 		if e, err = q.GetEvent(ctx, e.ID); err != nil {

@@ -1,6 +1,6 @@
 # Aforo API · Go / Gin (l04-ref-api-go-gin)
 
-The Aforo booking API (contract r1-aforo-spec v1.0.0, pinned in `.aforo-spec`) in Go / Gin. One
+The Aforo booking API (contract r1-aforo-spec v1.1.0, pinned in `.aforo-spec`) in Go / Gin. One
 conditional UPDATE decides every booking (ADR 0001). This file is context for coding agents, not a
 security boundary.
 

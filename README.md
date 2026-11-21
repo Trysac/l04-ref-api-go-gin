@@ -8,7 +8,7 @@
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 A booking API for events with limited seats (talks, workshops, rooms) that never sells a seat it
-does not have. It implements the shared [Aforo contract 1.0.0](https://github.com/Trysac/r1-aforo-spec)
+does not have. It implements the shared [Aforo contract 1.1.0](https://github.com/Trysac/r1-aforo-spec)
 (OpenAPI 3.1, 41 operations) in Go and is graded by the family's black-box conformance suite.
 This is the R1 twin of **performance and minimal footprint**: one atomic SQL `UPDATE` decides
 every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas.
@@ -33,7 +33,7 @@ they come with the docker phase ([`odd/tasks/docker-phase.md`](odd/tasks/docker-
 Go 1.27 (per user), Python 3 and `uv` for the suite. No Docker needed for local-lite.
 
 ```bash
-make spec            # pin r1-aforo-spec v1.0.0 in .aforo-spec and install the suite
+make spec            # pin r1-aforo-spec v1.1.0 in .aforo-spec and install the suite
 make up              # API in test mode on 127.0.0.1:20480 (SQLite + embedded Redis)
 make e2e             # full conformance profile against two fresh instances
 ```

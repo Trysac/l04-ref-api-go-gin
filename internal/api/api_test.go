@@ -378,7 +378,7 @@ func TestCalendarWebhooksAndAudit(t *testing.T) {
 	e.expect(e.do("DELETE", e.nw("/calendar-tokens/"+newKey()), nil, "auth", emma), 404, "not-found") // lookup before role
 	e.expect(e.do("DELETE", revoke, nil, "auth", emma), 403, "forbidden")
 	e.expect(e.do("DELETE", revoke, nil, "auth", ava), 204)
-	e.expect(e.do("DELETE", revoke, nil, "auth", ava), 204) // issue #16, oracle behavior
+	e.expect(e.do("DELETE", revoke, nil, "auth", ava), 204) // spec 1.1, #16
 	e.expect(e.do("GET", feed, nil), 404, "not-found")
 
 	// Webhooks: owner only, URL validation, secret shown once, deliveries and redeliver.
