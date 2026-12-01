@@ -49,7 +49,7 @@ e2e: ## Full conformance profile (300 clients, 500 examples per operation, Newma
 eval: ## Acceptance layer only
 	$(PY) scripts/run_ci.py eval
 
-load bench: ## Race layer (RN-04/05/06 under concurrency)
+bench load: ## Race layer (RN-04/05/06 under concurrency)
 	$(PY) scripts/run_ci.py load
 
 conformance: ## Run the suite against already running instances (TARGET, NON_TEST)
