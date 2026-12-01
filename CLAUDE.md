@@ -4,7 +4,7 @@ The Aforo booking API (contract r1-aforo-spec v2.0.0, pinned in `.aforo-spec`) i
 conditional UPDATE decides every booking (ADR 0001). This file is context for coding agents, not a
 security boundary.
 
-Tracking: follow seguimiento-v2 (Trysac/00c-mirador/standard/seguimiento-v2.md).
+Tracking: follow seguimiento-v2 (private tracking standard).
 Keep mirador.yaml, STATE.md and odd/tasks/*.md in that exact shape; update them in the same
 commit that changes the state. Anything that needs Miguel is `needs-miguel`, never a note
 inside `done`. No secrets or client data in these files.
