@@ -6,7 +6,7 @@ Delivery: direct merge to main after local `make ci` (protocol §2.1, no pull re
 Runner: `python scripts/run_ci.py ci`
 
 ## Specs
-Sources: `00a/01-planificacion/27b-portafolio-fichas/L04-ref-api-go-gin.md` (piece), `R1-comun.md` (family), contract `r1-aforo-spec` tag `v1.0.0` (`contract/openapi.yaml`, `docs/spec.md`), reference oracle `src/aforo_oracle`. Quoted verbatim where marked.
+Sources: `private requirements sheet L04-ref-api-go-gin.md` (piece), `R1-comun.md` (family), contract `r1-aforo-spec` tag `v1.0.0` (`contract/openapi.yaml`, `docs/spec.md`), reference oracle `src/aforo_oracle`. Quoted verbatim where marked.
 - S1 Repo per protocol §2 and wave 2 §2.3: `l04-ref-api-go-gin`, MIT, private until §9 (kept private by Miguel's instruction); ports `20400–20499`.
 - S2 Stack (verbatim): "Go 1.25+ · Gin 1.11 · pgx v5 · sqlc · goose · PostgreSQL 18 · Redis 8 · imagen distroless" (latest stable wins: Go 1.27.4, Gin 1.12; ADR 0005).
 - S3 Concurrency (verbatim): "una sola sentencia `UPDATE events SET seats_taken = seats_taken + $2 WHERE id = $1 AND status = 'published' AND seats_taken + $2 <= capacity RETURNING seats_taken` dentro de la transacción de reserva" (ADR 0001).
