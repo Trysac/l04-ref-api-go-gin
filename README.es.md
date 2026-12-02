@@ -16,7 +16,7 @@ cada reserva, SQL tipado con sqlc y Redis para el límite de tasa compartido ent
 
 | Perfil | Resultado | Evidencia |
 |---|---|---|
-| Completo (aceptación, seguridad, webhooks, carrera con 300 clientes sobre 50 plazas, Schemathesis con 500 ejemplos por operación, Newman) | **344 / 344** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
+| Completo (aceptación, seguridad, webhooks, carrera con 300 clientes sobre 50 plazas, Schemathesis con 500 ejemplos por operación, Newman) | **379 / 379** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
 | Rápido (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
 | Pruebas propias | Pruebas unitarias y de integración en Go, carrera propia con 500 goroutines, fuzzing, ≥ 85 % de líneas | `make test` |
 

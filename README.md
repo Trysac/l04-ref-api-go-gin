@@ -6,7 +6,7 @@
 > which lists the other Aforo implementations. Those repositories are pending publication: links to
 > them may return 404 until they are public.
 
-![conformance](https://img.shields.io/badge/aforo%20conformance-344%2F344-brightgreen)
+![conformance](https://img.shields.io/badge/aforo%20conformance-379%2F379-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen)
 ![go](https://img.shields.io/badge/go-1.27-blue)
 ![license](https://img.shields.io/badge/license-MIT-blue)
@@ -21,7 +21,7 @@ every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas
 
 | Profile | Result | Evidence |
 |---|---|---|
-| Full (acceptance, security, webhooks, race with 300 clients on 50 seats, Schemathesis with 500 examples per operation, Newman) | **344 / 344** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
+| Full (acceptance, security, webhooks, race with 300 clients on 50 seats, Schemathesis with 500 examples per operation, Newman) | **379 / 379** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
 | Fast (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
 | Own tests | Go unit and integration tests, own race with 500 goroutines, fuzzing, ≥ 85 % lines | `make test` |
 
