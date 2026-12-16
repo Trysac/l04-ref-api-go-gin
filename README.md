@@ -120,3 +120,14 @@ see [`docs/development-report.md`](docs/development-report.md). Independent agen
 
 Need a backend that holds up under concurrency, or a second opinion on one? See the
 [portfolio hub](https://github.com/Trysac).
+
+## How to verify
+
+Prerequisites: Go (go.mod pins 1.27.5), Python 3.12, uv, Node 24 and `make` (on Windows, Git Bash).
+
+```bash
+make setup   # clone r1-aforo-spec at the pinned tag into .aforo-spec, install its suite and the pre-push hook
+make ci      # gofmt, vet, fuzz, lint, sqlc drift, unit tests with the 85 % gate, fast conformance, govulncheck
+```
+
+Expected: `make ci` ends with `conclusion: success`; the fast conformance profile reports 273 passed, 0 failed. Notes: if `go` is older than the `go.mod` toolchain, export `GOTOOLCHAIN=auto` (the scripts default to `local`). On Windows the Hurl layer passes about 65 file paths to `hurl`; on a long checkout path `hurl.cmd` hits the 8191-character `cmd.exe` limit. Put `hurl.exe` (from `.aforo-spec/node_modules/@orangeopensource/hurl/dist`) on `PATH` and move the `.cmd` shims aside.

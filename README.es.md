@@ -99,3 +99,14 @@ independientes están en [`docs/reviews/`](docs/reviews/).
 
 ¿Necesitas un backend que aguante la concurrencia, o una segunda opinión sobre uno? Mira el
 [hub del portafolio](https://github.com/Trysac).
+
+## Cómo verificar
+
+Requisitos: Go (go.mod fija 1.27.5), Python 3.12, uv, Node 24 y `make` (en Windows, Git Bash).
+
+```bash
+make setup   # clona r1-aforo-spec en la etiqueta fijada dentro de .aforo-spec, instala su suite y el hook pre-push
+make ci      # gofmt, vet, fuzz, lint, deriva de sqlc, pruebas con umbral del 85 %, conformidad rápida, govulncheck
+```
+
+Esperado: `make ci` termina con `conclusion: success`; el perfil rápido de conformidad da 273 aprobadas, 0 fallidas. Notas: si `go` es más antiguo que la toolchain de `go.mod`, exporta `GOTOOLCHAIN=auto` (los scripts usan `local` por defecto). En Windows la capa Hurl pasa unas 65 rutas a `hurl`; con una ruta de clon larga `hurl.cmd` supera el límite de 8191 caracteres de `cmd.exe`. Pon `hurl.exe` (de `.aforo-spec/node_modules/@orangeopensource/hurl/dist`) en el `PATH` y aparta los shims `.cmd`.

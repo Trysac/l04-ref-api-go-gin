@@ -1,5 +1,17 @@
 # Miguel's checklist — L04 Aforo API Go / Gin
 
+## Estado: CERRADO EN CÓDIGO (2026-12-16)
+
+Código completo y verificado en local (make ci verde: 360 pruebas, conformidad rápida 273/273, govulncheck, osv-scanner y gitleaks limpios). Lo que sigue solo lo puede hacer Miguel.
+
+## Falta (Miguel)
+
+- [ ] CI en Linux — ejecutar `make setup && make ci` en una máquina Linux — no hay WSL Ubuntu en el PC principal y no se usa Actions
+- [ ] Fase Docker D1-D7 (PostgreSQL 18, Redis 8, dos réplicas, imagen distroless, Trivy, ZAP, bench) — `docker compose up -d --wait && make conformance TARGET=http://127.0.0.1:8080` — requiere la autorización de Docker de Miguel
+- [ ] Revisión independiente pendiente — la lanza la sesión padre; este repo no incluye `docs/review/independent-review-*.md` — la revisión debe venir de un revisor distinto
+- [ ] Preparación de publicación: licencia (MIT o Apache-2.0), reescribir historial o publicar sin historial — ver odd/tasks/public-prep.md P4-P6 — la visibilidad y la licencia son decisión de Miguel (el repo ya es PUBLIC; no se cambió)
+- [ ] Revisar los ADR 0002-0006 marcados revisable-por-miguel — comprobar que cada línea de estado dice accepted o el cambio pedido — son decisiones de Miguel (T10)
+
 Everything that only the account owner can do, in order. The code side is finished and validated
 locally; each item says what, why and how to verify. It mirrors `STATE.md` → _Waiting on Miguel_.
 
@@ -9,11 +21,7 @@ locally; each item says what, why and how to verify. It mirrors `STATE.md` → _
    the sheet's sliding window, 0004 hand-written handlers instead of oapi-codegen strict-server,
    0005 versions and operations). _Verify:_ each ADR's status line says `accepted` or names the
    change you want.
-2. **Make the repository public** when you decide (kept private by your instruction).
-   _Verify:_
-   ```bash
-   gh repo edit Trysac/l04-ref-api-go-gin --visibility public --accept-visibility-change-consequences
-   ```
+2. **Publication** — the repository is already PUBLIC (unchanged by this closure); licence and history decisions are listed under Falta above.
 
 ## Docker phase (`odd/tasks/docker-phase.md`)
 

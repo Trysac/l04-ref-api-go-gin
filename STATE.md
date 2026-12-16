@@ -1,19 +1,25 @@
 # Aforo API Go Gin — state
 
-Last update: 2026-11-21 (v1.1.0 follows contract 2.0.0; full conformance 379/379 on 5e034a1; repo private)
-Phase: F6 — Released 1.1.0 (contract 2.0.0); publication and Docker phase wait on Miguel
+Last update: 2026-12-16 (closure v1.1.1; contract 2.0.0, full conformance 379/379; make ci green on the closure checkout; repo is PUBLIC)
+Phase: F6 — Released 1.1.1 (contract 2.0.0); closed in code, remaining items under Falta (Miguel)
 
-## Waiting on Miguel
-- Public preparation: choose licence (MIT kept or Apache-2.0), choose history rewrite or publish without history, then decision 4 to make the repo public (since 2026-12-01; ref odd/tasks/public-prep.md P4-P6)
-- Review ADRs 0002-0006 tagged revisable-por-miguel (since 2026-11-21; ref odd/tasks/l04-aforo-api.md T10)
-- Decide when to make the repository public (since 2026-11-21; ref odd/tasks/l04-aforo-api.md T11)
-- Authorize Docker for PostgreSQL 18, Redis 8, two replicas, image, ZAP, -race and the bench (since 2026-11-21; ref odd/tasks/docker-phase.md D1-D7)
+## Estado: CERRADO EN CÓDIGO (2026-12-16)
+
+Código completo y verificado en local (make ci verde: 360 pruebas, conformidad rápida 273/273, govulncheck, osv-scanner y gitleaks limpios). Lo que sigue solo lo puede hacer Miguel.
+
+## Falta (Miguel)
+
+- [ ] CI en Linux — ejecutar `make setup && make ci` en una máquina Linux — no hay WSL Ubuntu en el PC principal y no se usa Actions
+- [ ] Fase Docker D1-D7 (PostgreSQL 18, Redis 8, dos réplicas, imagen distroless, Trivy, ZAP, bench) — `docker compose up -d --wait && make conformance TARGET=http://127.0.0.1:8080` — requiere la autorización de Docker de Miguel
+- [ ] Revisión independiente pendiente — la lanza la sesión padre; este repo no incluye `docs/review/independent-review-*.md` — la revisión debe venir de un revisor distinto
+- [ ] Preparación de publicación: licencia (MIT o Apache-2.0), reescribir historial o publicar sin historial — ver odd/tasks/public-prep.md P4-P6 — la visibilidad y la licencia son decisión de Miguel (el repo ya es PUBLIC; no se cambió)
+- [ ] Revisar los ADR 0002-0006 marcados revisable-por-miguel — comprobar que cada línea de estado dice accepted o el cambio pedido — son decisiones de Miguel (T10)
 
 ## Blocked
 none
 
 ## Next step
-- Next on the R1 line: L02 (C# / ASP.NET Core). Docker phase D1-D7 when authorized.
+- Docker phase D1-D7 when authorized (see Falta).
 
 ## Blocks
 | Block | Content | Status | Verify |

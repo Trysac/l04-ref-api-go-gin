@@ -64,3 +64,8 @@
 - Gate green (coverage 85.4 %, fast suite 273/273). Full profile 379/379 on 5e034a1, including
   SEC-ENUM-01; result `results/L04/2026-11-21.json` regenerated from the evidence with the
   spec's `conformance_from_summary`. Released v1.1.0.
+
+## 2026-12-16 (session closure, C7)
+- Closure pass on a fresh clone of `main` (c76a0c8). First `make ci` failed at `vet`: `go.mod` requires 1.27.4 and the scripts force `GOTOOLCHAIN=local` while the installed go is 1.27.0; ran with `GOTOOLCHAIN=auto` (cached toolchain). The Hurl `cmd.exe` 8191-character limit was avoided with `hurl.exe` on PATH.
+- `vulns` (govulncheck) failed on `golang.org/x/net` 0.62.0 (GO-2026-7052); bumped `x/net` to 0.64.0 (and `x/crypto` to 0.60.0); a second run then flagged 6 standard library advisories fixed in go1.27.5, so `go.mod`, `aforo.impl.yaml` and the Dockerfile base image moved to 1.27.5. gitleaks clean over the full history; semgrep 2 dev-script findings accepted in docs/security-notes.md.
+- `portfolio.yaml` fixed to pass the hub validator. STATE.md and the checklist corrected: the repo is public.

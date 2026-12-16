@@ -2,7 +2,7 @@
 schemaVersion: 1
 id: l04-ref-api-go-gin
 title: Aforo API · Go / Gin
-tagline: A booking API in Go that never oversells, decided by one atomic UPDATE
+tagline: Go booking API that never oversells, decided by one atomic UPDATE
 type: application
 domains: [api-design, concurrency, reference-architecture]
 status: prototype
@@ -20,7 +20,7 @@ outcomes:
   - 'Full Aforo conformance profile 344/344 (acceptance, security, webhooks, race with 300 clients, Schemathesis, Newman): evidence/2026-11-21/conformance-L04.json.'
   - 'Own race with 500 goroutines through the HTTP API: exactly 50 confirmed, 25 waitlisted, 425 event-full (local single-writer store; the PostgreSQL race test is in the docker phase).'
 evidence:
-  - { kind: conformance, source: evidence/2026-11-21/conformance-L04.json, date: '2026-11-21' }
+  - { kind: eval, source: evidence/2026-11-21/conformance-L04.json, date: '2026-11-21' }
 highlights: [conditional-update, sqlc, redis-rate-limit, conformance-suite]
 visibility: public
 draft: true
@@ -35,9 +35,14 @@ commercial:
   hook: 'Can one SQL statement stop 300 simultaneous bookings from overselling 50 seats?'
   keywords: [go, gin, sqlc, concurrency, conformance]
 mesh:
-  provides: [aforo-api-go]
-  consumes: [aforo-contract, aforo-conformance-suite]
+  provides:
+    - { kind: api, name: aforo-api-go }
+  consumes:
+    - { kind: api, name: aforo-contract }
+    - { kind: cli, name: aforo-conformance-suite }
   keys: []
   resources: []
   tech: auto
-  related: [r1-aforo-spec, l01-ref-api-spring-boot]
+  related:
+    - { project: r1-aforo-spec, type: complements }
+    - { project: l01-ref-api-spring-boot, type: complements }

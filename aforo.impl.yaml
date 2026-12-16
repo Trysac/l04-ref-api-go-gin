@@ -5,7 +5,7 @@ repo: l04-ref-api-go-gin
 kind: api
 conformsTo: 2.x
 stack:
-  language: { name: go, version: "1.27.4" }
+  language: { name: go, version: "1.27.5" }
   framework: { name: gin, version: 1.12.0 }
   libraries:
     - { name: sqlc, version: 1.31.1 }

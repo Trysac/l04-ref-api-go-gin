@@ -1,6 +1,6 @@
 # Docker phase (odd/tasks/docker-phase.md D3): static binary on distroless, non-root, read-only.
 # Not built on the development laptop (no Docker, protocol §3.0).
-FROM golang:1.27.4-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
