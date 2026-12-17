@@ -117,11 +117,18 @@ def main() -> int:
     if uv is None or not (SPEC / "pyproject.toml").exists():
         print(f"needs uv and a checkout of r1-aforo-spec at {SPEC}", file=sys.stderr)
         return 2
+    # Docker phase: AFORO_CONFORMANCE_TARGET points at the compose stack (test mode) instead of a
+    # local binary; the non-test probe stays local. AFORO_CONFORMANCE_RECEIVER_URL is the address
+    # the containers use to reach the suite's webhook receiver (host.docker.internal).
+    external = os.environ.get("AFORO_CONFORMANCE_TARGET")
+    receiver = os.environ.get("AFORO_CONFORMANCE_RECEIVER_URL")
     with ExitStack() as stack:
-        target = stack.enter_context(app(TARGET_PORT, test_mode=True))
+        target = external or stack.enter_context(app(TARGET_PORT, test_mode=True))
         non_test = stack.enter_context(app(NON_TEST_PORT, test_mode=False))
         cmd = [uv, "run", "--frozen", "--project", str(SPEC), "aforo-conformance", "run",
                "--target", target, "--non-test-target", non_test, "--label", "L04"]
+        if receiver:
+            cmd += ["--receiver-url", receiver]
         if args.fast:
             cmd.append("--fast")
         if args.only:

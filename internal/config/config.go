@@ -81,7 +81,14 @@ func FromEnv() (Settings, error) {
 	if s.TestMode {
 		// Test mode mints owner tokens without a password: never off loopback (spec §3.9).
 		if !loopback(net.JoinHostPort(s.Addr, s.Port)) {
-			return s, errors.New("AFORO_TEST_MODE requires a loopback AFORO_ADDR (127.0.0.1, ::1 or localhost)")
+			// Containers (docker phase): the port is published on the host's loopback only, so an
+			// isolated compose network may opt in explicitly.
+			switch strings.ToLower(os.Getenv("AFORO_TEST_BIND_ANY")) {
+			case "true", "1":
+				slog.Warn("AFORO_TEST_MODE off loopback (AFORO_TEST_BIND_ANY): isolated networks only")
+			default:
+				return s, errors.New("AFORO_TEST_MODE requires a loopback AFORO_ADDR (127.0.0.1, ::1 or localhost), or AFORO_TEST_BIND_ANY=true on an isolated network")
+			}
 		}
 		return s, nil
 	}

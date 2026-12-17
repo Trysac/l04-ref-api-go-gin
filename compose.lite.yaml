@@ -1,0 +1,22 @@
+# Docker phase, until the API is wired to PostgreSQL (docs/docker-phase.md): Caddy -> one replica
+# on SQLite (tmpfs) -> the real Redis 8, so rate limits and in-flight keys use Redis, not miniredis.
+#
+#   python scripts/compose_secrets.py
+#   docker compose -f compose.yaml -f compose.lite.yaml up -d --wait                       # production-like
+#   docker compose -f compose.yaml -f compose.lite.yaml -f compose.test.yaml up -d --wait  # test mode
+services:
+  caddy:
+    environment:
+      AFORO_UPSTREAMS: api1:8080
+    depends_on: !override [api1]
+  api1:
+    environment:
+      AFORO_DB_URL: /data/aforo.db
+      AFORO_DB_PASSWORD_FILE: ""
+    tmpfs: ["/data:uid=65532,gid=65532", "/tmp:uid=65532,gid=65532"]
+    depends_on: !override
+      redis: { condition: service_started }
+  api2:
+    profiles: [postgres-wiring]
+  postgres:
+    profiles: [postgres-wiring]

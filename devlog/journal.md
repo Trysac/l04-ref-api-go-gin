@@ -69,3 +69,9 @@
 - Closure pass on a fresh clone of `main` (c76a0c8). First `make ci` failed at `vet`: `go.mod` requires 1.27.4 and the scripts force `GOTOOLCHAIN=local` while the installed go is 1.27.0; ran with `GOTOOLCHAIN=auto` (cached toolchain). The Hurl `cmd.exe` 8191-character limit was avoided with `hurl.exe` on PATH.
 - `vulns` (govulncheck) failed on `golang.org/x/net` 0.62.0 (GO-2026-7052); bumped `x/net` to 0.64.0 (and `x/crypto` to 0.60.0); a second run then flagged 6 standard library advisories fixed in go1.27.5, so `go.mod`, `aforo.impl.yaml` and the Dockerfile base image moved to 1.27.5. gitleaks clean over the full history; semgrep 2 dev-script findings accepted in docs/security-notes.md.
 - `portfolio.yaml` fixed to pass the hub validator. STATE.md and the checklist corrected: the repo is public.
+
+## 2026-12-17 (docker phase, laptop)
+- Docker authorized. D1 PostgreSQL tests 2/2 (Testcontainers, postgres:18.7); D3 distroless 67.5 MB, Trivy 0; D5 `-race` clean on Linux; D4 ZAP 0 High/0 Medium; D7 Jaeger traces (service name added).
+- D2 through Caddy + one replica on SQLite + real Redis 8: fast conformance 273/273 after two compose fixes (E015 address clash, E016 /metrics hidden at the edge). Two replicas need the API wired to PostgreSQL: the generated pg types differ from the SQLite ones, so it is a scope decision, not a fix.
+- D6 partial: the events list with one token is mostly 429 by the 120/min quota; the rate-limited path holds ~1,940/s at p99 164 ms on one replica.
+- Learned: a bench through a per-user quota measures the limiter unless the user pool is sized to the rate; k6 counts 429 as failures unless `expectedStatuses` says otherwise.

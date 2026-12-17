@@ -1,13 +1,14 @@
 # Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind Caddy, sharing PostgreSQL 18
 # and Redis 8 for rate limits and in-flight idempotency keys (sheet §1). Not run on the development
-# laptop (protocol §3.0). Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
+# laptop until 2026-12-17 (docs/docker-phase.md). Images pinned by tag and digest. Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
 #
-#   docker compose up -d --wait              # minimal profile: caddy, 2 replicas, postgres, redis
+#   docker compose up -d --wait              # minimal profile (needs the PostgreSQL wiring): caddy, 2 replicas, postgres, redis
 #   docker compose --profile full up -d      # + jaeger and the suite's webhook receiver
 #
 # Secrets live in deploy/secrets/ (git-ignored): `aforo keygen > deploy/secrets/jwt.pem`, and
 # 32+ random characters in webhook.key, postgres.password and redis.password.
-# The replicas need the PostgreSQL wiring of docker-phase task D1 (internal/store/pg).
+# The replicas need the API wired to PostgreSQL (internal/store/pg), which is still pending
+# (docs/docker-phase.md); compose.lite.yaml runs one replica on SQLite with the real Redis.
 x-api: &api
   build: .
   read_only: true
@@ -21,6 +22,7 @@ x-api: &api
     AFORO_WEBHOOK_SECRET_KEY_FILE: /run/secrets/webhook
     AFORO_TRUSTED_PROXIES: 172.30.0.2 # exact IPs only (spec §3.5)
     OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    OTEL_SERVICE_NAME: aforo-l04
   secrets: [jwt, webhook, postgres_password, redis_password]
   networks: [aforo]
   depends_on:
@@ -29,7 +31,7 @@ x-api: &api
 
 services:
   caddy:
-    image: caddy:2.10
+    image: caddy:2.10.2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
     mem_limit: 64m
     ports: ["127.0.0.1:20480:8080"]
     networks: { aforo: { ipv4_address: 172.30.0.2 } }
@@ -38,7 +40,7 @@ services:
   api1: *api
   api2: *api
   postgres:
-    image: postgres:18
+    image: postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
     mem_limit: 512m
     environment:
       POSTGRES_USER: aforo
@@ -48,19 +50,19 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-U", "aforo"], interval: 2s, retries: 30 }
     networks: [aforo]
   redis:
-    image: redis:8
+    image: redis:8.6.10@sha256:4c41cbb77010dfba6ef03ec6c76c031f898cc4e619c9223860deb1ccf8a13728
     mem_limit: 128m
     command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\""]
     secrets: [redis_password]
     networks: [aforo]
   jaeger:
-    image: jaegertracing/all-in-one:1.70
+    image: jaegertracing/jaeger:2.11.0@sha256:b585df1b6299bbbd16bf7c679da30389349736e4b6bc8f4f500142a75bf26ca8
     profiles: [full]
     mem_limit: 256m
     ports: ["127.0.0.1:20486:16686"]
     networks: [aforo]
   receiver: # the suite's webhook receiver for WH-* checks against the stack
-    image: python:3.13-slim
+    image: python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
     profiles: [full]
     mem_limit: 128m
     volumes: ["./.aforo-spec:/spec:ro"]
@@ -69,7 +71,9 @@ services:
 
 networks:
   aforo:
-    ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+    # Dynamic addresses come from the upper half, so Caddy keeps its fixed 172.30.0.2 (the
+    # trusted proxy) whatever starts first.
+    ipam: { config: [{ subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }] }
 
 secrets:
   jwt: { file: ./deploy/secrets/jwt.pem }

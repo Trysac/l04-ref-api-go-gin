@@ -1,0 +1,11 @@
+# Test mode on the compose stack (conformance): test mode stays inside the compose network, the
+# port is published on 127.0.0.1 only (AFORO_TEST_BIND_ANY, internal/config).
+services:
+  api1:
+    environment:
+      AFORO_TEST_MODE: "true"
+      AFORO_TEST_BIND_ANY: "true"
+      AFORO_CLOCK_FIXED: "2027-03-01T12:00:00Z"
+  caddy:
+    environment:
+      AFORO_EDGE_HIDDEN: /debug/*

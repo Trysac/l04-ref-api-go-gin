@@ -2,7 +2,8 @@
 # Plain HTTP on loopback for the local stack: TLS (and HSTS) belong to the public edge, which this
 # demo does not have.
 :8080 {
-	reverse_proxy api1:8080 api2:8080 {
+	# compose.lite.yaml sets AFORO_UPSTREAMS to the single replica.
+	reverse_proxy {$AFORO_UPSTREAMS:api1:8080 api2:8080} {
 		lb_policy round_robin
 		health_uri /readyz
 	}
@@ -14,6 +15,8 @@
 		Permissions-Policy "interest-cohort=()"
 		-Server
 	}
-	@internal path /metrics /debug/*
+	# Hidden at the edge in production; compose.test.yaml narrows it to /debug/* because the
+	# conformance suite checks /metrics (HURL-001, ST-011).
+	@internal path {$AFORO_EDGE_HIDDEN:/metrics /debug/*}
 	respond @internal 404
 }

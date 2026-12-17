@@ -16,10 +16,13 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
+// PostgresImage is the official image pinned by tag and digest (docs/docker-phase.md).
+const PostgresImage = "postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+
 func start(t *testing.T) *Store {
 	t.Helper()
 	ctx := context.Background()
-	c, err := tcpg.Run(ctx, "postgres:18", tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
+	c, err := tcpg.Run(ctx, PostgresImage, tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
 		tcpg.WithPassword("aforo"), testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Terminate(ctx) })
