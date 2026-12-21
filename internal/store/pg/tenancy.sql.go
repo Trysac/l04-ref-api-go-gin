@@ -233,6 +233,26 @@ func (q *Queries) GetOrg(ctx context.Context, id string) (Organization, error) {
 	return i, err
 }
 
+const getOrgForUpdate = `-- name: GetOrgForUpdate :one
+SELECT seq, id, name, slug, locale, created_at FROM organizations WHERE id = $1 FOR UPDATE
+`
+
+// GetOrg inside a write transaction (ADR 0007): locks the organization row, so mutations of one
+// organization serialize like on the local-lite single writer.
+func (q *Queries) GetOrgForUpdate(ctx context.Context, id string) (Organization, error) {
+	row := q.db.QueryRow(ctx, getOrgForUpdate, id)
+	var i Organization
+	err := row.Scan(
+		&i.Seq,
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Locale,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT seq, id, email, email_lower, display_name, locale, password_hash, created_at FROM users WHERE id = $1
 `

@@ -1,21 +1,23 @@
 # Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind Caddy, sharing PostgreSQL 18
-# and Redis 8 for rate limits and in-flight idempotency keys (sheet §1). Not run on the development
-# laptop until 2026-12-17 (docs/docker-phase.md). Images pinned by tag and digest. Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
+# and Redis 8 for rate limits and in-flight idempotency keys (sheet §1); the API selects PostgreSQL
+# from the postgres:// AFORO_DB_URL (ADR 0007). Images pinned by tag and digest
+# (docs/docker-phase.md). Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
 #
-#   docker compose up -d --wait              # minimal profile (needs the PostgreSQL wiring): caddy, 2 replicas, postgres, redis
-#   docker compose --profile full up -d      # + jaeger and the suite's webhook receiver
+#   python scripts/compose_secrets.py
+#   docker compose up -d --wait                          # caddy, 2 replicas, postgres, redis
+#   docker compose -f compose.yaml -f compose.test.yaml up -d --wait   # same, in test mode (conformance)
+#   docker compose --profile full up -d                  # + jaeger and the suite's webhook receiver
 #
 # Secrets live in deploy/secrets/ (git-ignored): `aforo keygen > deploy/secrets/jwt.pem`, and
 # 32+ random characters in webhook.key, postgres.password and redis.password.
-# The replicas need the API wired to PostgreSQL (internal/store/pg), which is still pending
-# (docs/docker-phase.md); compose.lite.yaml runs one replica on SQLite with the real Redis.
+# compose.lite.yaml runs one replica on SQLite (tmpfs) with the real Redis instead.
 x-api: &api
   build: .
   read_only: true
   mem_limit: 256m
   environment:
     AFORO_DB_URL: postgres://aforo@postgres:5432/aforo
-    AFORO_DB_PASSWORD_FILE: /run/secrets/postgres_password # read by the D1 PostgreSQL wiring
+    AFORO_DB_PASSWORD_FILE: /run/secrets/postgres_password
     AFORO_REDIS_URL: redis://redis:6379/0
     AFORO_REDIS_PASSWORD_FILE: /run/secrets/redis_password
     AFORO_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt

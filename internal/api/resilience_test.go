@@ -39,3 +39,15 @@ func TestUniqueViolation(t *testing.T) {
 	require.True(t, uniqueViolation(errors.New(`ERROR: duplicate key value violates unique constraint "bookings_one_active" (SQLSTATE 23505)`)))
 	require.False(t, uniqueViolation(errors.New("disk I/O error")))
 }
+
+// With the database gone the instance leaves rotation (503, store down) and requests that need
+// it answer a problem 500 instead of hanging or panicking.
+func TestDatabaseOutageTakesTheInstanceOutOfRotation(t *testing.T) {
+	e := newEnv(t, true)
+	u := e.users(e.org("northwind"), "dbdown", "member", 1)[0]["accessToken"].(string)
+	require.NoError(t, e.s.Store.Close())
+	r := e.expect(e.do("GET", "/readyz", nil), 503)
+	require.Equal(t, "down", r.str("checks", "store"))
+	e.expect(e.do("GET", e.nw(""), nil, "auth", u), 500)
+	e.expect(e.do("POST", "/api/v1/orgs", map[string]any{"name": "Down", "slug": "down-co"}, "auth", u), 500)
+}

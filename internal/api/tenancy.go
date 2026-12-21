@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -27,7 +28,7 @@ func createOrg(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		if taken, err := q.SlugTaken(ctx, data.str("slug")); err != nil {
 			return nil, err
@@ -40,6 +41,9 @@ func createOrg(s *Server, r *req) (*reply, error) {
 		}
 		o := db.Organization{ID: newID(), Name: data.str("name"), Slug: data.str("slug"), Locale: locale, CreatedAt: s.storeNow()}
 		if err := q.CreateOrg(ctx, db.CreateOrgParams{ID: o.ID, Name: o.Name, Slug: o.Slug, Locale: o.Locale, CreatedAt: o.CreatedAt}); err != nil {
+			if uniqueViolation(err) { // a concurrent creation on another replica (ADR 0007)
+				return nil, problem("slug-taken")
+			}
 			return nil, err
 		}
 		if err := q.CreateMembership(ctx, db.CreateMembershipParams{OrgID: o.ID, UserID: r.userID, Role: "owner", Version: 1, CreatedAt: o.CreatedAt}); err != nil {
@@ -113,7 +117,7 @@ func getMember(s *Server, r *req) (*reply, error) {
 }
 
 func updateMember(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -163,7 +167,7 @@ func updateMember(s *Server, r *req) (*reply, error) {
 }
 
 func removeMember(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -210,7 +214,7 @@ func venueReply(status int, v db.Venue, headers ...string) *reply {
 	return ok(status, venueWire(v), append([]string{"ETag", etag(v.ID, v.Version)}, headers...)...)
 }
 
-func (s *Server) venue(r *req, q *db.Queries, orgID, id string) (db.Venue, error) {
+func (s *Server) venue(r *req, q store.Queries, orgID, id string) (db.Venue, error) {
 	v, err := q.GetVenue(r.ctx(), id)
 	if err != nil {
 		return v, notFoundIf(err)
@@ -239,7 +243,7 @@ func listVenues(s *Server, r *req) (*reply, error) {
 }
 
 func createVenue(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -283,7 +287,7 @@ func getVenue(s *Server, r *req) (*reply, error) {
 }
 
 func updateVenue(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {

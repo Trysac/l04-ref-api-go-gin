@@ -1,5 +1,5 @@
-# Docker phase, until the API is wired to PostgreSQL (docs/docker-phase.md): Caddy -> one replica
-# on SQLite (tmpfs) -> the real Redis 8, so rate limits and in-flight keys use Redis, not miniredis.
+# Local-lite in compose (docs/docker-phase.md): Caddy -> one replica on SQLite (tmpfs) -> the real
+# Redis 8. The default compose.yaml runs two replicas on PostgreSQL (ADR 0007).
 #
 #   python scripts/compose_secrets.py
 #   docker compose -f compose.yaml -f compose.lite.yaml up -d --wait                       # production-like
@@ -17,6 +17,6 @@ services:
     depends_on: !override
       redis: { condition: service_started }
   api2:
-    profiles: [postgres-wiring]
+    profiles: [two-replicas]
   postgres:
-    profiles: [postgres-wiring]
+    profiles: [two-replicas]

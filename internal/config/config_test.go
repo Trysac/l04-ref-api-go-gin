@@ -59,9 +59,15 @@ func TestSecretFileAndPostgresURL(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, strings.Repeat("f", 32), s.WebhookKey)
 	require.Len(t, s.SigningKey(), 32, "cursor and calendar key derived from the persistent material")
-	t.Setenv("AFORO_DB_URL", "postgres://u:p@h/db")
-	_, err = FromEnv()
-	require.ErrorContains(t, err, "docker-phase")
+	pw := filepath.Join(t.TempDir(), "pg.password")
+	require.NoError(t, os.WriteFile(pw, []byte("s3cret\n"), 0o600))
+	t.Setenv("AFORO_DB_URL", "postgres://aforo@h:5432/db")
+	t.Setenv("AFORO_DB_PASSWORD_FILE", pw)
+	s, err = FromEnv()
+	require.NoError(t, err)
+	require.Equal(t, "postgres://aforo@h:5432/db", s.DBURL, "PostgreSQL selects the shared backend (ADR 0007)")
+	require.Equal(t, "s3cret", s.DBPassword)
+	require.Empty(t, s.DBPath)
 }
 
 func TestHardeningRefusals(t *testing.T) {

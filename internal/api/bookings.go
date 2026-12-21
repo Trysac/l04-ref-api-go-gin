@@ -12,6 +12,7 @@ import (
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/security"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -75,7 +76,7 @@ func replayReply(rec db.IdempotencyRecord) *reply {
 }
 
 // recorded returns the unexpired record of (user, key), deleting an expired one.
-func (s *Server) recorded(ctx context.Context, q *db.Queries, user, key string) (*db.IdempotencyRecord, error) {
+func (s *Server) recorded(ctx context.Context, q store.Queries, user, key string) (*db.IdempotencyRecord, error) {
 	rec, err := q.GetIdempotency(ctx, db.GetIdempotencyParams{UserID: user, IdemKey: key})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -113,7 +114,7 @@ func createBooking(s *Server, r *req) (*reply, error) {
 		return nil, err
 	}
 	hash := security.SHA256Hex(canonical(map[string]any(data)))
-	check := func(q *db.Queries) (*reply, error) {
+	check := func(q store.Queries) (*reply, error) {
 		rec, err := s.recorded(ctx, q, me.UserID, key)
 		if err != nil || rec == nil {
 			return nil, err
@@ -140,13 +141,15 @@ func createBooking(s *Server, r *req) (*reply, error) {
 		return nil, problem("idempotency-in-progress")
 	}
 	defer s.Redis.ReleaseInFlight(context.WithoutCancel(ctx), me.UserID, key)
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
-		if rep, err := check(q); rep != nil || err != nil {
-			return rep, err
-		}
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
+		// member first: on PostgreSQL it locks the organization (ADR 0007), so the record is
+		// re-checked after any concurrent transaction with this key has committed.
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
 			return nil, err
+		}
+		if rep, err := check(q); rep != nil || err != nil {
+			return rep, err
 		}
 		e, err := s.visibleEvent(ctx, q, me, r.g.Param("eventId"))
 		if err != nil {
@@ -183,7 +186,7 @@ func createBooking(s *Server, r *req) (*reply, error) {
 }
 
 // book applies RN-01, RN-02 and RN-03 with the conditional UPDATEs of ADR 0001.
-func (s *Server) book(ctx context.Context, q *db.Queries, r *req, st *txState, e db.Event, userID string, seats int64) (*reply, error) {
+func (s *Server) book(ctx context.Context, q store.Queries, r *req, st *txState, e db.Event, userID string, seats int64) (*reply, error) {
 	if !domain.Bookable(e.Status, domain.ParseStore(e.StartAt), s.now()) {
 		return nil, problem("event-not-bookable")
 	}
@@ -297,7 +300,7 @@ func getBooking(s *Server, r *req) (*reply, error) {
 }
 
 func cancelBooking(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -338,7 +341,7 @@ func cancelBooking(s *Server, r *req) (*reply, error) {
 }
 
 func checkIn(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {

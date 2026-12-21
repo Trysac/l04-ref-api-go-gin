@@ -1,6 +1,7 @@
 # ADR-0001: One conditional UPDATE instead of SELECT … FOR UPDATE
 
 - Status: accepted
+- Amended by: ADR-0007 (on PostgreSQL, mutations of one organization also serialize on its row; the conditional UPDATE stays the guard)
 - Date: 2026-11-21
 - Deciders: L04 principal engineer (agent)
 

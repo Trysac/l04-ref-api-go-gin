@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -103,7 +104,7 @@ func availabilityETag(a map[string]any) string {
 }
 
 // positions maps waitlisted booking ids of an event to their 1-based FIFO position.
-func positions(ctx context.Context, q *db.Queries, eventID string) (map[string]int64, error) {
+func positions(ctx context.Context, q store.Queries, eventID string) (map[string]int64, error) {
 	waiting, err := q.Waitlist(ctx, eventID)
 	if err != nil {
 		return nil, err
@@ -128,7 +129,7 @@ func bookingWireAt(b db.Booking, pos map[string]int64) map[string]any {
 	}
 }
 
-func bookingWire(ctx context.Context, q *db.Queries, b db.Booking) (map[string]any, error) {
+func bookingWire(ctx context.Context, q store.Queries, b db.Booking) (map[string]any, error) {
 	pos := map[string]int64{}
 	if b.Status == domain.Waitlisted {
 		p, err := positions(ctx, q, b.EventID)
@@ -141,7 +142,7 @@ func bookingWire(ctx context.Context, q *db.Queries, b db.Booking) (map[string]a
 }
 
 // bookingsWire renders several bookings computing each event's waitlist once.
-func bookingsWire(ctx context.Context, q *db.Queries, items []db.Booking) ([]map[string]any, error) {
+func bookingsWire(ctx context.Context, q store.Queries, items []db.Booking) ([]map[string]any, error) {
 	cache := map[string]map[string]int64{}
 	out := make([]map[string]any, 0, len(items))
 	for _, b := range items {

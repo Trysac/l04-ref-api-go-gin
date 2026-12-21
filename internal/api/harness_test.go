@@ -63,7 +63,7 @@ func (r resp) data() []map[string]any {
 func newEnv(t *testing.T, testMode bool) *env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.OpenFresh(ctx, filepath.Join(t.TempDir(), "aforo.db"))
+	st, err := store.OpenForTest(ctx, filepath.Join(t.TempDir(), "aforo.db"))
 	require.NoError(t, err)
 	rds, err := redisx.Open("")
 	require.NoError(t, err)

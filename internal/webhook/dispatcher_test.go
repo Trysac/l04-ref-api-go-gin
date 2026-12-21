@@ -64,7 +64,7 @@ func setup(t *testing.T, status int) *fixture {
 	t.Cleanup(func() { srv.Close(); _ = st.Close() })
 	sealed, _ := box.Seal("whsec_test")
 	hook := "01a1fd7b-0000-7000-8000-000000000001"
-	require.NoError(t, st.Write(ctx, func(q *db.Queries) error {
+	require.NoError(t, st.Write(ctx, func(q store.Queries) error {
 		return q.CreateWebhook(ctx, db.CreateWebhookParams{ID: hook, OrgID: seed.Fixtures.Orgs["northwind"],
 			Url: srv.URL + "/hooks/x", Events: `["event.updated"]`, SealedSecret: sealed, Active: 1, Version: 1,
 			CreatedAt: "2027-03-01T12:00:00.000000Z"})
@@ -77,7 +77,7 @@ func setup(t *testing.T, status int) *fixture {
 func (f *fixture) deliver(t *testing.T, id, resource string) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error {
+	require.NoError(t, f.st.Write(ctx, func(q store.Queries) error {
 		return q.CreateDelivery(ctx, db.CreateDeliveryParams{ID: id, WebhookID: f.hook, OrgID: "o", EventType: "event.updated",
 			PayloadID: "p-" + id, ResourceID: resource, Body: []byte(`{"id":"p-` + id + `"}`), TraceID: strings.Repeat("a", 32),
 			NextAttemptAt: sql.NullString{String: "2027-03-01T12:00:00.000000Z", Valid: true},
@@ -130,7 +130,7 @@ func TestFailureSchedulesRetryAndRedeliverReattempts(t *testing.T) {
 	require.Zero(t, n, "not due yet")
 	// Redeliver makes it due now (what the API does).
 	ctx := context.Background()
-	require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error {
+	require.NoError(t, f.st.Write(ctx, func(q store.Queries) error {
 		return q.Redeliver(ctx, db.RedeliverParams{DueUnixMs: time.Now().UnixMilli(), ID: "d1",
 			NextAttemptAt: sql.NullString{String: "x", Valid: true}})
 	}))
@@ -144,7 +144,7 @@ func TestSevenAttemptsThenFailed(t *testing.T) {
 	f.deliver(t, "d1", "r1")
 	ctx := context.Background()
 	for i := 0; i < maxAttempts; i++ {
-		require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error {
+		require.NoError(t, f.st.Write(ctx, func(q store.Queries) error {
 			return q.Redeliver(ctx, db.RedeliverParams{DueUnixMs: time.Now().UnixMilli(), ID: "d1",
 				NextAttemptAt: sql.NullString{String: "x", Valid: true}})
 		}))
@@ -173,7 +173,7 @@ func TestRedeliverRequestedDuringAttempt(t *testing.T) {
 	f := setup(t, 500)
 	f.deliver(t, "d1", "r1")
 	ctx := context.Background()
-	require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error { return q.RequestRedeliver(ctx, "d1") }))
+	require.NoError(t, f.st.Write(ctx, func(q store.Queries) error { return q.RequestRedeliver(ctx, "d1") }))
 	_, err := f.d.RunOnce(ctx)
 	require.NoError(t, err)
 	d := f.get(t, "d1")
@@ -212,8 +212,8 @@ func TestUndecryptableSecretIsAFailedAttempt(t *testing.T) {
 	ctx := context.Background()
 	other, _ := security.NewSecretBox("another key")
 	sealed, _ := other.Seal("whsec_x")
-	require.NoError(t, f.st.Write(ctx, func(q *db.Queries) error {
-		return q.Exec(ctx, "UPDATE webhook_subscriptions SET sealed_secret = x'"+fmt.Sprintf("%x", sealed)+"'")
+	require.NoError(t, f.st.Write(ctx, func(q store.Queries) error {
+		return q.(*db.Queries).Exec(ctx, "UPDATE webhook_subscriptions SET sealed_secret = x'"+fmt.Sprintf("%x", sealed)+"'")
 	}))
 	f.deliver(t, "d1", "r1")
 	f.deliver(t, "d2", "r2")

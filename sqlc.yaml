@@ -9,8 +9,9 @@ sql:
         package: db
         out: internal/store/db
         emit_empty_slices: true
-  # Production design (PostgreSQL 18, pgx v5): compiled today, exercised in the docker phase
-  # (tests tagged `docker`, odd/tasks/docker-phase.md D1).
+        emit_interface: true # db.Querier is the port the API uses (ADR 0007)
+  # Production design (PostgreSQL 18, pgx v5): selected by a postgres:// AFORO_DB_URL and
+  # adapted to the port by internal/store/pg/port_gen.go (ADR 0007).
   - engine: postgresql
     schema: db/postgres/migrations
     queries: db/postgres/queries

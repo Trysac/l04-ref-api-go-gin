@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -43,7 +44,7 @@ func invitationReply(i db.Invitation, now time.Time) *reply {
 // addMember (RN-15.1-4): 404 → 403 → 400 → 422, then the pending invitation of (org, email)
 // or a new one. Always 202, whatever the email; no ETag.
 func addMember(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -115,7 +116,7 @@ func listInvitations(s *Server, r *req) (*reply, error) {
 // revokeInvitation (RN-15.5): unknown or foreign 404 → 403 → accepted 409; pending is revoked
 // and audited; revoked or expired is an idempotent 204 with no audit entry.
 func revokeInvitation(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -148,7 +149,7 @@ func revokeInvitation(s *Server, r *req) (*reply, error) {
 }
 
 // myInvitations are the caller's pending, unexpired invitations (email case-insensitive).
-func myInvitations(s *Server, r *req, q *db.Queries) ([]db.ListMyInvitationsRow, error) {
+func myInvitations(s *Server, r *req, q store.Queries) ([]db.ListMyInvitationsRow, error) {
 	u, err := q.GetUser(r.ctx(), r.userID)
 	if err != nil {
 		return nil, err
@@ -180,22 +181,32 @@ func listMyInvitations(s *Server, r *req) (*reply, error) {
 // acceptInvitation (RN-15.6): anything but a pending, unexpired invitation addressed to the
 // caller is 404; a caller already in the organization is 409 member-exists.
 func acceptInvitation(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
-		mine, err := myInvitations(s, r, q)
+		id := strings.ToLower(r.g.Param("invitationId"))
+		find := func() (*db.ListMyInvitationsRow, error) {
+			mine, err := myInvitations(s, r, q)
+			if err != nil {
+				return nil, err
+			}
+			for i := range mine {
+				if mine[i].ID == id {
+					return &mine[i], nil
+				}
+			}
+			return nil, errNotFound()
+		}
+		inv, err := find()
 		if err != nil {
 			return nil, err
 		}
-		id := strings.ToLower(r.g.Param("invitationId"))
-		var inv *db.ListMyInvitationsRow
-		for i := range mine {
-			if mine[i].ID == id {
-				inv = &mine[i]
-				break
-			}
+		// Lock the organization like every other mutation of it (ADR 0007) and read again: a
+		// revoke or another accept may have committed meanwhile on another replica.
+		if _, err := q.GetOrg(ctx, inv.OrgID); err != nil {
+			return nil, notFoundIf(err)
 		}
-		if inv == nil {
-			return nil, errNotFound()
+		if inv, err = find(); err != nil {
+			return nil, err
 		}
 		if _, err := q.GetMembership(ctx, db.GetMembershipParams{OrgID: inv.OrgID, UserID: r.userID}); err == nil {
 			return nil, problem("member-exists")

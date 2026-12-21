@@ -15,6 +15,11 @@ VALUES (@id, @name, @slug, @locale, @created_at);
 -- name: GetOrg :one
 SELECT * FROM organizations WHERE id = @id;
 
+-- name: GetOrgForUpdate :one
+-- GetOrg inside a write transaction (ADR 0007): locks the organization row, so mutations of one
+-- organization serialize like on the local-lite single writer.
+SELECT * FROM organizations WHERE id = @id FOR UPDATE;
+
 -- name: SlugTaken :one
 SELECT EXISTS (SELECT 1 FROM organizations WHERE slug = @slug) AS taken;
 

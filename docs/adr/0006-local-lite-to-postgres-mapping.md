@@ -1,6 +1,7 @@
 # ADR-0006: How local-lite maps to the PostgreSQL design, and what each test proves
 
 - Status: accepted
+- Amended by: ADR-0007 (the service is wired to PostgreSQL through one port, 2026-12-21)
 - Date: 2026-11-21
 - Deciders: L04 principal engineer (agent)
 - Tags: revisable-por-miguel

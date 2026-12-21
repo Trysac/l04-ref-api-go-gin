@@ -30,7 +30,8 @@ func TestOperationalEndpoints(t *testing.T) {
 	e.expect(e.do("GET", "/healthz", nil), 200)
 	r := e.expect(e.do("GET", "/readyz", nil), 200)
 	require.Equal(t, "ok", r.str("checks", "store"))
-	require.Equal(t, "3", r.str("checks", "migration"))
+	latest := map[string]string{"sqlite": "3", "postgres": "2"}[e.s.Store.Engine()] // db/migrations, db/postgres/migrations
+	require.Equal(t, latest, r.str("checks", "migration"))
 	r = e.expect(e.do("GET", "/openapi.json", nil), 200)
 	require.Equal(t, "Aforo API", r.str("info", "title"))
 	r = e.expect(e.do("GET", "/.well-known/jwks.json", nil), 200)

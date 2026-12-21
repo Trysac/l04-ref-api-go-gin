@@ -6,6 +6,7 @@ import (
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/security"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -17,7 +18,7 @@ type calendarClaims struct {
 }
 
 func createCalendarToken(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -45,7 +46,7 @@ func createCalendarToken(s *Server, r *req) (*reply, error) {
 }
 
 func revokeCalendarToken(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -120,7 +121,7 @@ func calendarFeed(s *Server, r *req) (*reply, error) {
 
 // ---------------------------------------------------------------- webhooks (spec §3.6)
 
-func (s *Server) webhook(r *req, q *db.Queries, orgID, id string) (db.WebhookSubscription, error) {
+func (s *Server) webhook(r *req, q store.Queries, orgID, id string) (db.WebhookSubscription, error) {
 	w, err := q.GetWebhook(r.ctx(), id)
 	if err != nil {
 		return w, notFoundIf(err)
@@ -176,7 +177,7 @@ func createWebhook(s *Server, r *req) (*reply, error) {
 	if !s.URLAllowed(r, data.str("url")) {
 		return nil, invalid("/url", "url_private")
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -227,7 +228,7 @@ func getWebhook(s *Server, r *req) (*reply, error) {
 }
 
 func deleteWebhook(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -284,7 +285,7 @@ func listDeliveries(s *Server, r *req) (*reply, error) {
 
 // redeliver schedules one immediate attempt of the same delivery (spec §3.6): 202.
 func redeliver(s *Server, r *req) (*reply, error) {
-	rep, err := s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	rep, err := s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {

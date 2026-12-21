@@ -1,6 +1,10 @@
-// Package store is the persistence of Aforo on SQLite (local-lite, ADR 0002): one writer
-// connection runs every mutation in a single BEGIN IMMEDIATE transaction, and a pool of readers
-// serves reads in WAL mode. Queries are typed by sqlc (internal/store/db).
+// Package store is the persistence of Aforo behind one port (ADR 0007): the use cases see
+// Queries, whose value types are the local-lite sqlc types (internal/store/db).
+//
+//   - SQLite (local-lite, ADR 0002): one writer connection runs every mutation in a single
+//     BEGIN IMMEDIATE transaction, and a pool of readers serves reads in WAL mode.
+//   - PostgreSQL 18 (a postgres:// AFORO_DB_URL, several replicas): a pgx pool, READ COMMITTED
+//     write transactions that lock the organization row they start from (internal/store/pg).
 package store
 
 import (
@@ -20,16 +24,65 @@ import (
 	"github.com/Trysac/l04-ref-api-go-gin/internal/contract"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store/pg"
 )
 
-// Store bundles the writer and the reader pool.
+// Queries is the port: every query of the use cases, plus emptying the tables (seed reset).
+type Queries interface {
+	db.Querier
+	ClearAll(ctx context.Context) error
+}
+
+var (
+	_ Queries = (*db.Queries)(nil)
+	_ Queries = pg.Port{}
+)
+
+// Store is one of the two backends behind the port.
 type Store struct {
-	writer *sql.DB
-	reader *sql.DB
+	writer *sql.DB   // SQLite single writer
+	reader *sql.DB   // SQLite readers
+	pg     *pg.Store // PostgreSQL (nil on SQLite)
 	// R runs reads outside a transaction.
-	R *db.Queries
-	// Path is the database file.
+	R Queries
+	// Path is the SQLite database file (empty on PostgreSQL).
 	Path string
+}
+
+// Engine names the backend ("sqlite" or "postgres").
+func (s *Store) Engine() string {
+	if s.pg != nil {
+		return "postgres"
+	}
+	return "sqlite"
+}
+
+// OpenPostgres connects to PostgreSQL, applies the migrations under an advisory lock and returns
+// the store (ADR 0007). The password comes apart from the URL (AFORO_DB_PASSWORD_FILE).
+func OpenPostgres(ctx context.Context, url, password string) (*Store, error) {
+	p, err := pg.OpenWithPassword(ctx, url, password)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{pg: p, R: p.Reader()}, nil
+}
+
+// OpenForTest is the store of the Go test harnesses: a fresh SQLite file at path, or, when
+// AFORO_TEST_DB_URL names a PostgreSQL database, that database emptied (docker phase).
+func OpenForTest(ctx context.Context, path string) (*Store, error) {
+	url := os.Getenv("AFORO_TEST_DB_URL")
+	if url == "" {
+		return OpenFresh(ctx, path)
+	}
+	st, err := OpenPostgres(ctx, url, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Write(ctx, func(q Queries) error { return q.ClearAll(ctx) }); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	return st, nil
 }
 
 func dsn(path string, write bool) string {
@@ -79,17 +132,29 @@ func OpenFresh(ctx context.Context, path string) (*Store, error) {
 	return Open(ctx, path)
 }
 
-// Close closes both pools.
+// Close closes the pools.
 func (s *Store) Close() error {
+	if s.pg != nil {
+		s.pg.Close()
+		return nil
+	}
 	return errors.Join(s.reader.Close(), s.writer.Close())
 }
 
 // Ping checks the reader pool (readiness): the single writer may be busy with a long write,
 // which is not a reason to take the instance out of rotation (code review C5).
-func (s *Store) Ping(ctx context.Context) error { return s.reader.PingContext(ctx) }
+func (s *Store) Ping(ctx context.Context) error {
+	if s.pg != nil {
+		return s.pg.Ping(ctx)
+	}
+	return s.reader.PingContext(ctx)
+}
 
 // MigrationVersion is the applied goose version (readiness), read through the reader pool.
 func (s *Store) MigrationVersion(ctx context.Context) (int64, error) {
+	if s.pg != nil {
+		return s.pg.MigrationVersion(ctx)
+	}
 	var v int64
 	err := s.reader.QueryRowContext(ctx,
 		"SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = 1").Scan(&v)
@@ -98,7 +163,17 @@ func (s *Store) MigrationVersion(ctx context.Context) (int64, error) {
 
 // Write runs fn inside the writer transaction; any error rolls back. Errors of kind *Keep
 // commit what fn did and still return the wrapped error (refresh-token reuse revokes the family).
-func (s *Store) Write(ctx context.Context, fn func(q *db.Queries) error) error {
+// On PostgreSQL a transaction that loses a deadlock is run again (fn must not have effects
+// outside the transaction that a rerun would repeat wrongly).
+func (s *Store) Write(ctx context.Context, fn func(q Queries) error) error {
+	if s.pg != nil {
+		err := s.pg.WritePort(ctx, isKeep, func(p pg.Port) error { return fn(p) })
+		var keep *Keep
+		if errors.As(err, &keep) {
+			return keep.Err
+		}
+		return err
+	}
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -122,6 +197,11 @@ func (s *Store) Write(ctx context.Context, fn func(q *db.Queries) error) error {
 		return keep.Err
 	}
 	return nil
+}
+
+func isKeep(err error) bool {
+	var keep *Keep
+	return errors.As(err, &keep)
 }
 
 // Keep marks an error whose transaction must still commit.
@@ -149,31 +229,23 @@ func storeTS(wire string) string {
 	return domain.FormatStore(t)
 }
 
-var resetOrder = []string{
-	"webhook_deliveries", "audit_entries", "calendar_tokens", "idempotency_records",
-	"refresh_tokens", "revoked_families", "bookings", "events", "venues", "invitations", "memberships",
-	"webhook_subscriptions", "organizations", "users",
-}
-
 // Reset replaces every row with the seed. seal encrypts webhook secrets; every seed user shares
 // passwordHash (computed once at start: the race layer asks for hundreds of users).
 func (s *Store) Reset(ctx context.Context, seed *contract.Seed, passwordHash string,
 	seal func(string) ([]byte, error),
 ) error {
-	return s.Write(ctx, func(q *db.Queries) error {
+	return s.Write(ctx, func(q Queries) error {
 		return LoadSeed(ctx, q, seed, passwordHash, seal)
 	})
 }
 
 // LoadSeed empties every table and inserts the seed in file order, so `seq` keeps the creation
 // order the seed lists (spec §3.3).
-func LoadSeed(ctx context.Context, q *db.Queries, seed *contract.Seed, passwordHash string,
+func LoadSeed(ctx context.Context, q Queries, seed *contract.Seed, passwordHash string,
 	seal func(string) ([]byte, error),
 ) error {
-	for _, table := range resetOrder {
-		if err := q.Exec(ctx, "DELETE FROM "+table); err != nil { //nolint:gosec // fixed table names
-			return fmt.Errorf("reset %s: %w", table, err)
-		}
+	if err := q.ClearAll(ctx); err != nil {
+		return fmt.Errorf("reset: %w", err)
 	}
 	seedClock := storeTS(seed.Clock)
 	for _, u := range seed.Users {
@@ -278,7 +350,7 @@ func LoadSeed(ctx context.Context, q *db.Queries, seed *contract.Seed, passwordH
 // and audit entries are kept: they are the organization's history.
 func (s *Store) Purge(ctx context.Context, now time.Time) error {
 	stamp := domain.FormatStore(now)
-	return s.Write(ctx, func(q *db.Queries) error {
+	return s.Write(ctx, func(q Queries) error {
 		if err := q.PurgeIdempotency(ctx, stamp); err != nil {
 			return err
 		}

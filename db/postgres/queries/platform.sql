@@ -4,6 +4,10 @@ INSERT INTO refresh_tokens (token_hash, user_id, family_id, expires_at) VALUES (
 -- name: GetRefreshToken :one
 SELECT * FROM refresh_tokens WHERE token_hash = @token_hash;
 
+-- name: GetRefreshTokenForUpdate :one
+-- GetRefreshToken inside a write transaction (ADR 0007): one rotation per token.
+SELECT * FROM refresh_tokens WHERE token_hash = @token_hash FOR UPDATE;
+
 -- name: MarkRefreshUsed :exec
 UPDATE refresh_tokens SET used = true WHERE token_hash = @token_hash;
 

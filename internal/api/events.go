@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -83,7 +84,7 @@ func listEvents(s *Server, r *req) (*reply, error) {
 }
 
 func createEvent(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -160,7 +161,7 @@ func (s *Server) editable(e db.Event) bool {
 }
 
 func updateEvent(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -252,7 +253,7 @@ func updateEvent(s *Server, r *req) (*reply, error) {
 }
 
 func publishEvent(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -272,7 +273,7 @@ func publishEvent(s *Server, r *req) (*reply, error) {
 	})
 }
 
-func (s *Server) setEventStatus(ctx context.Context, q *db.Queries, r *req, st *txState, e db.Event, status, action, hook string) (*reply, error) {
+func (s *Server) setEventStatus(ctx context.Context, q store.Queries, r *req, st *txState, e db.Event, status, action, hook string) (*reply, error) {
 	before := s.eventWire(e)
 	if err := q.SetEventStatus(ctx, db.SetEventStatusParams{Status: status, UpdatedAt: s.storeNow(), ID: e.ID}); err != nil {
 		return nil, err
@@ -293,7 +294,7 @@ func (s *Server) setEventStatus(ctx context.Context, q *db.Queries, r *req, st *
 
 // cancelEvent is RN-10: cancel the event and every active booking in one transaction.
 func cancelEvent(s *Server, r *req) (*reply, error) {
-	return s.tx(r, func(q *db.Queries, st *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
 		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
@@ -371,7 +372,7 @@ func bookingsBySeq(items []db.Booking) []db.Booking {
 }
 
 // cancelOne cancels one booking, frees its counters, audits and emits booking.cancelled.
-func (s *Server) cancelOne(ctx context.Context, q *db.Queries, r *req, st *txState, b db.Booking) error {
+func (s *Server) cancelOne(ctx context.Context, q store.Queries, r *req, st *txState, b db.Booking) error {
 	pos, err := positions(ctx, q, b.EventID)
 	if err != nil {
 		return err
@@ -380,7 +381,7 @@ func (s *Server) cancelOne(ctx context.Context, q *db.Queries, r *req, st *txSta
 }
 
 // cancelOneAt is cancelOne with the event's waitlist positions computed by the caller.
-func (s *Server) cancelOneAt(ctx context.Context, q *db.Queries, r *req, st *txState, b db.Booking, pos map[string]int64) error {
+func (s *Server) cancelOneAt(ctx context.Context, q store.Queries, r *req, st *txState, b db.Booking, pos map[string]int64) error {
 	before := bookingWireAt(b, pos)
 	seatsDelta, waitDelta := int64(0), int64(0)
 	if domain.Seated(b.Status) {
@@ -408,7 +409,7 @@ func (s *Server) cancelOneAt(ctx context.Context, q *db.Queries, r *req, st *txS
 }
 
 // promote is RN-06: confirm every waitlisted booking that fits, FIFO, audited with a null actor.
-func (s *Server) promote(ctx context.Context, q *db.Queries, r *req, st *txState, eventID string) error {
+func (s *Server) promote(ctx context.Context, q store.Queries, r *req, st *txState, eventID string) error {
 	e, err := q.GetEvent(ctx, eventID)
 	if err != nil {
 		return err

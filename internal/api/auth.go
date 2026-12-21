@@ -19,7 +19,7 @@ const refreshTTL = 14 * 24 * time.Hour
 var noStore = []string{"Cache-Control", "no-store"}
 
 // tokenPair issues an access token and a rotated refresh token of family (new family if "").
-func (s *Server) tokenPair(ctx context.Context, q *db.Queries, u db.User, family string) (map[string]any, error) {
+func (s *Server) tokenPair(ctx context.Context, q store.Queries, u db.User, family string) (map[string]any, error) {
 	now := s.now()
 	refresh, err := security.RandomToken(32)
 	if err != nil {
@@ -53,7 +53,7 @@ func register(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		email := data.str("email")
 		if _, err := q.GetUserByEmail(r.ctx(), strings.ToLower(email)); err == nil {
 			return nil, problem("email-taken")
@@ -68,6 +68,9 @@ func register(s *Server, r *req) (*reply, error) {
 			DisplayName: data.str("displayName"), Locale: locale, PasswordHash: hash, CreatedAt: s.storeNow()}
 		if err := q.CreateUser(r.ctx(), db.CreateUserParams{ID: u.ID, Email: u.Email, EmailLower: u.EmailLower,
 			DisplayName: u.DisplayName, Locale: u.Locale, PasswordHash: u.PasswordHash, CreatedAt: u.CreatedAt}); err != nil {
+			if uniqueViolation(err) { // a concurrent registration on another replica (ADR 0007)
+				return nil, problem("email-taken")
+			}
 			return nil, err
 		}
 		pair, err := s.tokenPair(r.ctx(), q, u, "")
@@ -95,7 +98,7 @@ func login(s *Server, r *req) (*reply, error) {
 	if lookup != nil || !match {
 		return nil, problem("invalid-credentials")
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		if _, err := q.GetUser(r.ctx(), u.ID); err != nil {
 			return nil, problem("invalid-credentials")
 		}
@@ -114,7 +117,7 @@ func refresh(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		rec, err := q.GetRefreshToken(r.ctx(), security.SHA256Hex(data.str("refreshToken")))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, problem("unauthorized")
@@ -151,7 +154,7 @@ func logout(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		rec, err := q.GetRefreshToken(r.ctx(), security.SHA256Hex(data.str("refreshToken")))
 		if err == nil && rec.UserID == r.userID {
 			if err := q.RevokeFamily(r.ctx(), rec.FamilyID); err != nil {
@@ -243,7 +246,7 @@ func testCreateUsers(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.tx(r, func(q *db.Queries, _ *txState) (*reply, error) {
+	return s.tx(r, func(q store.Queries, _ *txState) (*reply, error) {
 		orgID := strings.ToLower(data.str("orgId"))
 		if _, err := q.GetOrg(r.ctx(), orgID); err != nil {
 			return nil, notFoundIf(err)
@@ -268,6 +271,9 @@ func testCreateUsers(s *Server, r *req) (*reply, error) {
 			if err := q.CreateUser(r.ctx(), db.CreateUserParams{ID: id, Email: email, EmailLower: email,
 				DisplayName: strings.SplitN(email, "@", 2)[0], Locale: "en", PasswordHash: s.seedHash,
 				CreatedAt: s.storeNow()}); err != nil {
+				if uniqueViolation(err) {
+					return nil, problem("email-taken")
+				}
 				return nil, err
 			}
 			if err := q.CreateMembership(r.ctx(), db.CreateMembershipParams{OrgID: orgID, UserID: id, Role: role,

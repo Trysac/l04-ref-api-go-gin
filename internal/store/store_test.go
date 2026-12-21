@@ -57,26 +57,26 @@ func TestConditionalUpdates(t *testing.T) {
 	st, seed := open(t)
 	ctx := context.Background()
 	full := seed.Fixtures.Events["northwindFull"]
-	err := st.Write(ctx, func(q *db.Queries) error {
+	err := st.Write(ctx, func(q Queries) error {
 		_, err := q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 1, ID: full})
 		return err
 	})
 	require.ErrorIs(t, err, sql.ErrNoRows, "a full event refuses the seat")
 	open := seed.Fixtures.Events["northwindOpen"]
 	var taken int64
-	require.NoError(t, st.Write(ctx, func(q *db.Queries) error {
+	require.NoError(t, st.Write(ctx, func(q Queries) error {
 		var err error
 		taken, err = q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 2, ID: open})
 		return err
 	}))
 	require.Equal(t, int64(14), taken)
-	err = st.Write(ctx, func(q *db.Queries) error {
+	err = st.Write(ctx, func(q Queries) error {
 		_, err := q.ReserveWaitlist(ctx, db.ReserveWaitlistParams{Seats: 1, ID: open})
 		return err
 	})
 	require.ErrorIs(t, err, sql.ErrNoRows, "no waitlist on this event")
 	// The CHECK constraint refuses an overbooking even if code bypassed the guard.
-	err = st.Write(ctx, func(q *db.Queries) error {
+	err = st.Write(ctx, func(q Queries) error {
 		return q.AdjustCounters(ctx, db.AdjustCountersParams{SeatsDelta: 1000, ID: open})
 	})
 	require.Error(t, err)
@@ -88,7 +88,7 @@ func TestWriteRollsBackAndKeep(t *testing.T) {
 	ctx := context.Background()
 	open := seed.Fixtures.Events["northwindOpen"]
 	boom := errors.New("boom")
-	err := st.Write(ctx, func(q *db.Queries) error {
+	err := st.Write(ctx, func(q Queries) error {
 		if _, err := q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 1, ID: open}); err != nil {
 			return err
 		}
@@ -97,7 +97,7 @@ func TestWriteRollsBackAndKeep(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	e, _ := st.R.GetEvent(ctx, open)
 	require.Equal(t, int64(12), e.SeatsTaken, "rolled back")
-	err = st.Write(ctx, func(q *db.Queries) error {
+	err = st.Write(ctx, func(q Queries) error {
 		if _, err := q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 1, ID: open}); err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func TestWriteRollsBackAndKeep(t *testing.T) {
 func TestPurgeAndPanicRollback(t *testing.T) {
 	st, seed := open(t)
 	ctx := context.Background()
-	require.NoError(t, st.Write(ctx, func(q *db.Queries) error {
+	require.NoError(t, st.Write(ctx, func(q Queries) error {
 		if err := q.InsertRefreshToken(ctx, db.InsertRefreshTokenParams{TokenHash: "h", UserID: "u", FamilyID: "f", ExpiresAt: "2000-01-01T00:00:00.000000Z"}); err != nil {
 			return err
 		}
@@ -126,7 +126,7 @@ func TestPurgeAndPanicRollback(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	open := seed.Fixtures.Events["northwindOpen"]
 	require.Panics(t, func() {
-		_ = st.Write(ctx, func(q *db.Queries) error {
+		_ = st.Write(ctx, func(q Queries) error {
 			_, _ = q.ReserveSeats(ctx, db.ReserveSeatsParams{Seats: 1, ID: open})
 			panic("boom")
 		})
@@ -134,4 +134,32 @@ func TestPurgeAndPanicRollback(t *testing.T) {
 	e, err := st.R.GetEvent(ctx, open)
 	require.NoError(t, err, "the writer is usable again after a panic")
 	require.Equal(t, int64(12), e.SeatsTaken, "the panicking transaction rolled back")
+}
+
+// The backend follows AFORO_TEST_DB_URL (ADR 0007): SQLite without it; a bad PostgreSQL URL is
+// refused without echoing it (it may carry a password).
+func TestBackendSelection(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("AFORO_TEST_DB_URL", "")
+	st, err := OpenForTest(ctx, filepath.Join(t.TempDir(), "b.db"))
+	require.NoError(t, err)
+	require.Equal(t, "sqlite", st.Engine())
+	require.NoError(t, st.Ping(ctx))
+	require.NoError(t, st.Close())
+
+	bad := "postgres://aforo:s3cret@host:notaport/db"
+	_, err = OpenPostgres(ctx, bad, "")
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "s3cret")
+	t.Setenv("AFORO_TEST_DB_URL", bad)
+	_, err = OpenForTest(ctx, filepath.Join(t.TempDir(), "c.db"))
+	require.Error(t, err)
+}
+
+func TestKeepIsRecognised(t *testing.T) {
+	inner := errors.New("refresh-reused")
+	k := &Keep{Err: inner}
+	require.True(t, isKeep(k))
+	require.False(t, isKeep(inner))
+	require.ErrorIs(t, k, inner)
 }

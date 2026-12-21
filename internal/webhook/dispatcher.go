@@ -202,7 +202,7 @@ func (d *Dispatcher) dispatch(ctx context.Context) (int, error) {
 // (empty secret), so the delivery backs off instead of blocking the queue.
 func (d *Dispatcher) lease(ctx context.Context, dl db.WebhookDelivery) (*job, error) {
 	var j *job
-	err := d.Store.Write(ctx, func(q *db.Queries) error {
+	err := d.Store.Write(ctx, func(q store.Queries) error {
 		if _, err := q.LeaseDelivery(ctx, db.LeaseDeliveryParams{
 			LeaseUntil: time.Now().Add(lease).UnixMilli(), ID: dl.ID, NowMs: time.Now().UnixMilli(),
 		}); err != nil {
@@ -249,7 +249,7 @@ func (d *Dispatcher) send(ctx context.Context, j job) int {
 // lastAttemptAt / nextAttemptAt use the business clock (spec 1.1 §3.8, #17); the due
 // time itself is real time.
 func (d *Dispatcher) record(ctx context.Context, id string, status int) error {
-	return d.Store.Write(ctx, func(q *db.Queries) error {
+	return d.Store.Write(ctx, func(q store.Queries) error {
 		dl, err := q.GetDelivery(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil // dropped meanwhile (webhook deleted or state reset)

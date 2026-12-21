@@ -299,6 +299,38 @@ func (q *Queries) GetDelivery(ctx context.Context, id string) (WebhookDelivery, 
 	return i, err
 }
 
+const getDeliveryForUpdate = `-- name: GetDeliveryForUpdate :one
+SELECT seq, id, webhook_id, org_id, event_type, payload_id, resource_id, body, trace_id, status, attempts, response_status, last_attempt_at, next_attempt_at, due_unix_ms, lease_until_unix_ms, redeliver_requested, created_at FROM webhook_deliveries WHERE id = $1 FOR UPDATE
+`
+
+// GetDelivery inside a write transaction (ADR 0007): the attempt record and a redeliver request
+// of the same delivery do not interleave.
+func (q *Queries) GetDeliveryForUpdate(ctx context.Context, id string) (WebhookDelivery, error) {
+	row := q.db.QueryRow(ctx, getDeliveryForUpdate, id)
+	var i WebhookDelivery
+	err := row.Scan(
+		&i.Seq,
+		&i.ID,
+		&i.WebhookID,
+		&i.OrgID,
+		&i.EventType,
+		&i.PayloadID,
+		&i.ResourceID,
+		&i.Body,
+		&i.TraceID,
+		&i.Status,
+		&i.Attempts,
+		&i.ResponseStatus,
+		&i.LastAttemptAt,
+		&i.NextAttemptAt,
+		&i.DueUnixMs,
+		&i.LeaseUntilUnixMs,
+		&i.RedeliverRequested,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getWebhook = `-- name: GetWebhook :one
 SELECT seq, id, org_id, url, events, description, sealed_secret, active, version, created_at FROM webhook_subscriptions WHERE id = $1
 `

@@ -26,6 +26,11 @@ VALUES (@id, @webhook_id, @org_id, @event_type, @payload_id, @resource_id, @body
 -- name: GetDelivery :one
 SELECT * FROM webhook_deliveries WHERE id = @id;
 
+-- name: GetDeliveryForUpdate :one
+-- GetDelivery inside a write transaction (ADR 0007): the attempt record and a redeliver request
+-- of the same delivery do not interleave.
+SELECT * FROM webhook_deliveries WHERE id = @id FOR UPDATE;
+
 -- name: ListDeliveries :many
 SELECT * FROM webhook_deliveries WHERE webhook_id = @webhook_id ORDER BY seq DESC;
 

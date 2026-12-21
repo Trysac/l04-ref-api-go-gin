@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store/db"
 )
 
@@ -32,11 +33,13 @@ type txState struct {
 }
 
 // tx runs fn in the writer transaction (ADR 0002). Problems roll back; the dispatcher is woken
-// after a commit that created deliveries.
-func (s *Server) tx(r *req, fn func(q *db.Queries, st *txState) (*reply, error)) (*reply, error) {
+// after a commit that created deliveries. On PostgreSQL the first read of the organization
+// (member) locks its row, so the mutations of one organization serialize (ADR 0007).
+func (s *Server) tx(r *req, fn func(q store.Queries, st *txState) (*reply, error)) (*reply, error) {
 	var out *reply
-	st := &txState{}
-	err := s.Store.Write(r.ctx(), func(q *db.Queries) error {
+	var st *txState
+	err := s.Store.Write(r.ctx(), func(q store.Queries) error {
+		st = &txState{} // fresh on every attempt: PostgreSQL reruns a transaction that lost a deadlock
 		rep, err := fn(q, st)
 		out = rep
 		return err
@@ -58,7 +61,7 @@ func notFoundIf(err error) error {
 }
 
 // member is spec §3.1 step 2 for the organization: 404 unless the caller is a member (RN-11).
-func (s *Server) member(ctx context.Context, q *db.Queries, r *req, orgID string) (db.Organization, db.GetMembershipRow, error) {
+func (s *Server) member(ctx context.Context, q store.Queries, r *req, orgID string) (db.Organization, db.GetMembershipRow, error) {
 	org, err := q.GetOrg(ctx, orgID)
 	if err != nil {
 		return org, db.GetMembershipRow{}, notFoundIf(err)
@@ -75,7 +78,7 @@ func requireRole(me db.GetMembershipRow, roles []string) error {
 }
 
 // visibleEvent: unknown, foreign, or a draft for a member → 404.
-func (s *Server) visibleEvent(ctx context.Context, q *db.Queries, me db.GetMembershipRow, id string) (db.Event, error) {
+func (s *Server) visibleEvent(ctx context.Context, q store.Queries, me db.GetMembershipRow, id string) (db.Event, error) {
 	e, err := q.GetEvent(ctx, id)
 	if err != nil {
 		return e, notFoundIf(err)
@@ -87,7 +90,7 @@ func (s *Server) visibleEvent(ctx context.Context, q *db.Queries, me db.GetMembe
 }
 
 // visibleBooking: unknown, foreign, or another member's booking for a member → 404 (RN-07).
-func (s *Server) visibleBooking(ctx context.Context, q *db.Queries, r *req, me db.GetMembershipRow, id string) (db.Booking, error) {
+func (s *Server) visibleBooking(ctx context.Context, q store.Queries, r *req, me db.GetMembershipRow, id string) (db.Booking, error) {
 	b, err := q.GetBooking(ctx, id)
 	if err != nil {
 		return b, notFoundIf(err)
@@ -119,7 +122,7 @@ func ifMatch(r *req, current string) error {
 }
 
 // audit appends an AuditEntry (RN-12); system=true records a null actor (promotions).
-func (s *Server) audit(ctx context.Context, q *db.Queries, r *req, orgID, action, resourceType, resourceID string, patch any, system bool) error {
+func (s *Server) audit(ctx context.Context, q store.Queries, r *req, orgID, action, resourceType, resourceID string, patch any, system bool) error {
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return err
@@ -133,7 +136,7 @@ func (s *Server) audit(ctx context.Context, q *db.Queries, r *req, orgID, action
 
 // emit writes the outbox rows of one change in the same transaction (spec §3.6): one delivery
 // per active subscription of the organization that listens to eventType.
-func (s *Server) emit(ctx context.Context, q *db.Queries, r *req, st *txState, orgID, eventType, resourceID string, data map[string]any) error {
+func (s *Server) emit(ctx context.Context, q store.Queries, r *req, st *txState, orgID, eventType, resourceID string, data map[string]any) error {
 	subs, cached := st.subs[orgID]
 	if !cached {
 		var err error

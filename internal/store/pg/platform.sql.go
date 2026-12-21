@@ -95,6 +95,24 @@ func (q *Queries) GetRefreshToken(ctx context.Context, tokenHash string) (Refres
 	return i, err
 }
 
+const getRefreshTokenForUpdate = `-- name: GetRefreshTokenForUpdate :one
+SELECT token_hash, user_id, family_id, expires_at, used FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE
+`
+
+// GetRefreshToken inside a write transaction (ADR 0007): one rotation per token.
+func (q *Queries) GetRefreshTokenForUpdate(ctx context.Context, tokenHash string) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenForUpdate, tokenHash)
+	var i RefreshToken
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserID,
+		&i.FamilyID,
+		&i.ExpiresAt,
+		&i.Used,
+	)
+	return i, err
+}
+
 const insertAudit = `-- name: InsertAudit :exec
 INSERT INTO audit_entries (id, org_id, at, actor_id, action, resource_type, resource_id, patch, trace_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

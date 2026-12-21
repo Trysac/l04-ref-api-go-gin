@@ -18,6 +18,8 @@ type Settings struct {
 	Addr            string // AFORO_ADDR, default 127.0.0.1
 	Port            string // AFORO_PORT, default 8080
 	DBPath          string // AFORO_DB_URL as a SQLite file path (local-lite)
+	DBURL           string // AFORO_DB_URL when it is postgres:// (ADR 0007); DBPath is then empty
+	DBPassword      string // AFORO_DB_PASSWORD (or _FILE), kept out of the URL
 	RedisURL        string // AFORO_REDIS_URL; empty = embedded miniredis
 	RedisPassword   string // AFORO_REDIS_PASSWORD (or _FILE)
 	JWTKeyFile      string // AFORO_JWT_PRIVATE_KEY_FILE; empty = ephemeral key
@@ -55,11 +57,14 @@ func FromEnv() (Settings, error) {
 	}
 	db := os.Getenv("AFORO_DB_URL")
 	if strings.HasPrefix(db, "postgres://") || strings.HasPrefix(db, "postgresql://") {
-		return s, errors.New("AFORO_DB_URL: the PostgreSQL adapter is docker-phase task D1; local-lite uses a SQLite file path")
-	}
-	db = strings.TrimPrefix(strings.TrimPrefix(db, "sqlite://"), "file:")
-	if db == "" {
-		db = filepath.Join(os.TempDir(), fmt.Sprintf("aforo-l04-%s.db", s.Port))
+		s.DBURL = db // PostgreSQL: several replicas can share it (ADR 0007)
+		s.DBPassword = envOrFile("AFORO_DB_PASSWORD")
+		db = ""
+	} else {
+		db = strings.TrimPrefix(strings.TrimPrefix(db, "sqlite://"), "file:")
+		if db == "" {
+			db = filepath.Join(os.TempDir(), fmt.Sprintf("aforo-l04-%s.db", s.Port))
+		}
 	}
 	s.DBPath = db
 	if raw := os.Getenv("AFORO_CLOCK_FIXED"); raw != "" {

@@ -57,11 +57,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	open := store.Open
-	if settings.TestMode {
-		open = store.OpenFresh // test mode always starts from the seed
-	}
-	st, err := open(ctx, settings.DBPath)
+	st, err := openStore(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -115,7 +111,7 @@ func run() error {
 	errs := make(chan error, 1)
 	go func() {
 		slog.Info("aforo listening", "addr", httpServer.Addr, "testMode", settings.TestMode,
-			"db", settings.DBPath, "redis", map[bool]string{true: "embedded", false: "external"}[rds.Embedded])
+			"db", st.Engine(), "redis", map[bool]string{true: "embedded", false: "external"}[rds.Embedded])
 		errs <- httpServer.ListenAndServe()
 	}()
 	select {
@@ -134,6 +130,18 @@ func run() error {
 	stopWorker()
 	<-workerDone
 	return err
+}
+
+// openStore picks the backend (ADR 0007): PostgreSQL for a postgres:// AFORO_DB_URL (shared by
+// replicas; test mode reseeds it in api.New), otherwise the SQLite file, fresh in test mode.
+func openStore(ctx context.Context, s config.Settings) (*store.Store, error) {
+	if s.DBURL != "" {
+		return store.OpenPostgres(ctx, s.DBURL, s.DBPassword)
+	}
+	if s.TestMode {
+		return store.OpenFresh(ctx, s.DBPath) // test mode always starts from the seed
+	}
+	return store.Open(ctx, s.DBPath)
 }
 
 func servePprof(addr string) {

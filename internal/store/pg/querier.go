@@ -43,12 +43,20 @@ type Querier interface {
 	GetBooking(ctx context.Context, id string) (Booking, error)
 	GetCalendarToken(ctx context.Context, id string) (CalendarToken, error)
 	GetDelivery(ctx context.Context, id string) (WebhookDelivery, error)
+	// GetDelivery inside a write transaction (ADR 0007): the attempt record and a redeliver request
+	// of the same delivery do not interleave.
+	GetDeliveryForUpdate(ctx context.Context, id string) (WebhookDelivery, error)
 	GetEvent(ctx context.Context, id string) (Event, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyRecord, error)
 	GetInvitation(ctx context.Context, id string) (Invitation, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error)
 	GetOrg(ctx context.Context, id string) (Organization, error)
+	// GetOrg inside a write transaction (ADR 0007): locks the organization row, so mutations of one
+	// organization serialize like on the local-lite single writer.
+	GetOrgForUpdate(ctx context.Context, id string) (Organization, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
+	// GetRefreshToken inside a write transaction (ADR 0007): one rotation per token.
+	GetRefreshTokenForUpdate(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserByEmail(ctx context.Context, emailLower string) (User, error)
 	GetVenue(ctx context.Context, id string) (Venue, error)

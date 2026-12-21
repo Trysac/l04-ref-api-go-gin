@@ -98,6 +98,7 @@ Why this and not `SELECT … FOR UPDATE` (L01's choice): [ADR 0001](docs/adr/000
 | [0004](docs/adr/0004-hand-written-handlers.md) | Hand-written handlers to keep the spec's error precedence |
 | [0005](docs/adr/0005-toolchain-and-operations.md) | Versions, operations defaults, what waits for Docker |
 | [0006](docs/adr/0006-local-lite-to-postgres-mapping.md) | How local-lite maps to PostgreSQL, and what each test proves |
+| [0007](docs/adr/0007-one-store-port-two-backends.md) | One store port, SQLite and PostgreSQL behind it; mutations lock their organization |
 
 ## How it was built
 
