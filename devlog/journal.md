@@ -75,3 +75,8 @@
 - D2 through Caddy + one replica on SQLite + real Redis 8: fast conformance 273/273 after two compose fixes (E015 address clash, E016 /metrics hidden at the edge). Two replicas need the API wired to PostgreSQL: the generated pg types differ from the SQLite ones, so it is a scope decision, not a fix.
 - D6 partial: the events list with one token is mostly 429 by the 120/min quota; the rate-limited path holds ~1,940/s at p99 164 ms on one replica.
 - Learned: a bench through a per-user quota measures the limiter unless the user pool is sized to the rate; k6 counts 429 as failures unless `expectedStatuses` says otherwise.
+
+## 2026-12-21 (wave 2: API on PostgreSQL, two replicas)
+- Green light from Miguel for backlog item 5 (wire the API to PostgreSQL so the two-replica stack runs for real).
+- Recorded late from 2026-12-17: at 13:34 drive C: filled up while six parallel agents built images; Docker's engine DB was corrupted and Miguel approved wiping all Docker data (E017). This repo's docker phase had finished at 12:41, so no result was lost; the disk rule (check `df -h /c` and the vhdx, build at >= 25 GB free, one heavy build at a time, prune own images) applies from now on.
+- 16:46 unclean reboot of the laptop about 10 minutes into the session (E018). Nothing was written yet: working tree clean, `main` equal to origin (7316b90), no locks or containers of this project left. Resumed from the analysis.
