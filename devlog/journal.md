@@ -111,3 +111,4 @@
 
 - Clean clone of 713715c on Ubuntu 24.04 (WSL2): `make setup && make ci` green in 236 s, 382 tests, 0 failed, 5 skipped (two-replica tests, they need `AFORO_TEST_DB_URL`). golangci-lint 2.16.0 must be built with Go 1.27.5.
 - No code change needed. Only fix: `__pycache__/` added to `.gitignore` (the Python gate scripts left the tree dirty).
+- The first push from that clone showed git ignoring `.githooks/pre-push` (mode 100644, committed from Windows): the gate never ran on Linux. Now 100755.
