@@ -89,6 +89,76 @@ Not run: the same with 2 replicas (PostgreSQL wiring), a 200-only read run (need
 without it the SDK reported `unknown_service:aforo`). Spans are HTTP server spans; Redis and SQL
 calls are not instrumented.
 
+## Wave 2 (2026-12-21) — two replicas on PostgreSQL
+
+Miguel's green light for backlog item 5. The API now runs on PostgreSQL through one store port
+(ADR 0007); `compose.yaml` is the real stack: Caddy → api1 + api2 (image `aforo-l04:local`, built
+from 94f3409, 73 MB, 93 s with a warm base) → PostgreSQL 18.7 + Redis 8.6. Test mode:
+`docker compose -f compose.yaml -f compose.test.yaml up -d --wait --no-build`.
+
+| Check | Before (2026-12-17) | Wave 2 (2026-12-21) |
+|---|---|---|
+| Stack under test | Caddy + 1 replica on SQLite + Redis | Caddy + **2 replicas on PostgreSQL** + Redis |
+| Conformance through Caddy | fast 273/273 | **full 379/379** (acceptance 63, security 148, webhooks 6, race 5 incl. 300 clients on 50 seats, contract 51, Newman 106; 404 s) — `evidence/2026-12-21/conformance-L04.json` |
+| Go suite on PostgreSQL | not possible | `AFORO_TEST_DB_URL=… go test ./internal/api/` green, incl. three two-replica tests |
+| `go test -race` (Linux, golang 1.27.5) | 8/8 packages, SQLite | 8/8 packages on SQLite (142 s) **and** `internal/api` + `internal/store` on PostgreSQL (255 s): no data race |
+| Trivy 0.77.0 High/Critical | image 0, fs 0 | image 0 (Debian 12.15 + Go binary), fs 0 (`go.mod`, Dockerfile) |
+
+Correctness under two replicas (ADR 0007, `internal/api/replicas_test.go`, two servers on one
+database with separate Redis instances): with the organization row locked the 300-client race is
+50/25/225, 20 concurrent cancels of one booking give one 200 and 19 409 with one promotion, and one
+Idempotency-Key gives one original. With the `FOR UPDATE` reads switched off the cancel applied
+twice (two 200, eighteen 500).
+
+Problems found on the stack: Caddy's default 30 s active health interval kept the edge at 503 for
+~30 s after a cold start (E020; now 2 s probes and a 3 s retry on the other replica: the edge
+answered 200 88 ms after a Caddy restart); the Docker engine restarted under memory pressure while
+waiting for the lock (E021, stack brought up again).
+
+ZAP 2.17.1 against a production-like copy of the stack (second compose project, own subnet, no
+published ports; two replicas on PostgreSQL), authenticated as a user registered through the API:
+61 URLs imported, 161 visited, 152 s; **0 High, 0 Medium**, 1 Low (`Cross-Origin-Resource-Policy`
+missing, 5 responses), 4 informational; FAIL 0, WARN 1, PASS 119. Jaeger 2.11.0 (`--profile full`)
+receives `aforo-l04` from both replicas; `OTEL_RESOURCE_ATTRIBUTES=service.instance.id=api1|api2`
+(compose) tells them apart (65 recent traces: 33 api1, 32 api2). Spans are still HTTP only.
+
+### D6 bench, two replicas (k6 1.8.3 from the compose network, 20 s per rate)
+
+Rate-limited path (one owner token, mostly `429` from the Redis quota, as on 2026-12-17):
+
+| Target rate | Achieved | p50 | p95 | p99 | Before p99 (1 replica, 12-17) |
+|---|---|---|---|---|---|
+| 500/s | 500/s | 1.92 ms | 2.37 ms | 3.18 ms | 10.3 ms |
+| 1,000/s | 1,000/s | 1.88 ms | 2.45 ms | 2.87 ms | 12.3 ms |
+| 2,000/s | 2,000/s | 2.09 ms | 2.82 ms | 3.73 ms | 164.2 ms |
+| 3,000/s | 3,000/s | 2.44 ms | 3.42 ms | 4.61 ms | 677.0 ms (2,507/s achieved) |
+
+No request failed. Not a clean A/B: on 12-17 the laptop also ran other agents' stacks, and the
+path barely touches the database; the 12-17 ceiling (~1,940/s at p99 < 250 ms) is not reached
+at 3,000/s now. Memory after the runs: api1 43 MiB, api2 44 MiB, PostgreSQL 206 MiB, Redis 8 MiB,
+Caddy 25 MiB.
+
+200-only read path: the same list spread over a pool of 2,500 members of the organization, so
+every request reaches PostgreSQL through one of the two replicas; any non-200 counts as failed.
+Each row is a 20 s run on a fresh pool (reset, new members), and requests go round-robin over the
+pool with a test-wide counter, so each member stays far under its 120/min quota:
+
+| Target rate | Achieved | p50 | p95 | p99 | Failed | Dropped (k6 out of VUs) |
+|---|---|---|---|---|---|---|
+| 500/s | 500/s | 3.32 ms | 4.66 ms | 5.28 ms | 0 of 10,000 (0 × 429) | 0 |
+| 1,000/s | 1,000/s | 4.13 ms | 5.78 ms | 7.45 ms | 0 of 20,001 (0 × 429) | 0 |
+| 2,000/s | 1,998/s | 4.78 ms | 8.48 ms | 13.27 ms | 0 of 39,971 (0 × 429) | 29 |
+| 3,000/s | 2,950/s | 10.28 ms | 33.69 ms | 52.27 ms | 0 of 59,032 (0 × 429) | 970 |
+| 4,000/s | 2,708/s | 79.97 ms | 265.53 ms | 344.67 ms | 0 of 54,337 (0 × 429) | 25,658 |
+
+Highest rate with p99 < 250 ms on the 200-only path: about 2,950/s (p99 52 ms); at a 4,000/s
+target the laptop tops out near 2,700/s. k6, Caddy, both replicas, PostgreSQL and Redis share one
+laptop, so the top rows measure the laptop as much as the service. Memory after the series: api1
+63 MiB, api2 83 MiB, PostgreSQL 199 MiB, Redis 12 MiB, Caddy 55 MiB of its 64 MiB limit (the
+closest to its cap; raise it before a longer or faster run). Two earlier series were discarded: one ran all rates on one pool
+(members carried quota from run to run), and one picked tokens with a per-VU counter that
+overlapped between VUs and pushed some members over the quota (2,406 × 429 at 3,000/s, E022).
+
 ## Teardown
 
 `docker compose --profile full --profile postgres-wiring -f compose.yaml -f compose.lite.yaml -f compose.test.yaml down -v`,

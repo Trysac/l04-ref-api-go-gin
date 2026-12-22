@@ -13,9 +13,10 @@
 # compose.lite.yaml runs one replica on SQLite (tmpfs) with the real Redis instead.
 x-api: &api
   build: .
+  image: aforo-l04:local # one image for both replicas (built once)
   read_only: true
   mem_limit: 256m
-  environment:
+  environment: &api-env
     AFORO_DB_URL: postgres://aforo@postgres:5432/aforo
     AFORO_DB_PASSWORD_FILE: /run/secrets/postgres_password
     AFORO_REDIS_URL: redis://redis:6379/0
@@ -39,8 +40,16 @@ services:
     networks: { aforo: { ipv4_address: 172.30.0.2 } }
     volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro"]
     depends_on: [api1, api2]
-  api1: *api
-  api2: *api
+  api1:
+    <<: *api
+    environment: # the shared settings plus an instance id that tells the replicas apart in Jaeger
+      <<: *api-env
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=api1
+  api2:
+    <<: *api
+    environment:
+      <<: *api-env
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=api2
   postgres:
     image: postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
     mem_limit: 512m

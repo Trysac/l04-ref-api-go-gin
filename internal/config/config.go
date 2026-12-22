@@ -39,12 +39,19 @@ func FromEnv() (Settings, error) {
 		Addr:            env("AFORO_ADDR", "127.0.0.1"),
 		Port:            env("AFORO_PORT", "8080"),
 		RedisURL:        os.Getenv("AFORO_REDIS_URL"),
-		RedisPassword:   envOrFile("AFORO_REDIS_PASSWORD"),
 		JWTKeyFile:      os.Getenv("AFORO_JWT_PRIVATE_KEY_FILE"),
-		WebhookKey:      envOrFile("AFORO_WEBHOOK_SECRET_KEY"),
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		TrustedProxies:  map[string]bool{},
 		ShutdownTimeout: 15 * time.Second,
+	}
+	// A *_FILE that cannot be read is a startup error: falling back to "" silently would start
+	// without the Redis password or the database password and fail later, far from the cause.
+	var err error
+	if s.RedisPassword, err = envOrFile("AFORO_REDIS_PASSWORD"); err != nil {
+		return s, err
+	}
+	if s.WebhookKey, err = envOrFile("AFORO_WEBHOOK_SECRET_KEY"); err != nil {
+		return s, err
 	}
 	switch strings.ToLower(os.Getenv("AFORO_TEST_MODE")) {
 	case "true", "1":
@@ -58,7 +65,9 @@ func FromEnv() (Settings, error) {
 	db := os.Getenv("AFORO_DB_URL")
 	if strings.HasPrefix(db, "postgres://") || strings.HasPrefix(db, "postgresql://") {
 		s.DBURL = db // PostgreSQL: several replicas can share it (ADR 0007)
-		s.DBPassword = envOrFile("AFORO_DB_PASSWORD")
+		if s.DBPassword, err = envOrFile("AFORO_DB_PASSWORD"); err != nil {
+			return s, err
+		}
 		db = ""
 	} else {
 		db = strings.TrimPrefix(strings.TrimPrefix(db, "sqlite://"), "file:")
@@ -130,16 +139,19 @@ func (s Settings) SigningKey() []byte {
 }
 
 // envOrFile reads NAME, or the file named by NAME_FILE (container secrets).
-func envOrFile(name string) string {
+func envOrFile(name string) (string, error) {
 	if v := os.Getenv(name); v != "" {
-		return v
+		return v, nil
 	}
-	if path := os.Getenv(name + "_FILE"); path != "" {
-		if raw, err := os.ReadFile(path); err == nil { //nolint:gosec // operator-provided secret path
-			return strings.TrimSpace(string(raw))
-		}
+	path := os.Getenv(name + "_FILE")
+	if path == "" {
+		return "", nil
 	}
-	return ""
+	raw, err := os.ReadFile(path) //nolint:gosec // operator-provided secret path
+	if err != nil {
+		return "", fmt.Errorf("%s_FILE cannot be read (the path is not echoed)", name)
+	}
+	return strings.TrimSpace(string(raw)), nil
 }
 
 func env(name, fallback string) string {

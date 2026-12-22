@@ -4,15 +4,21 @@
 // measures the whole request path including the Redis rate-limit round trip; 200 and 429 are both
 // expected. Authenticated list of an organization's events (TOKEN = an access token of its owner, ORG = its id):
 // docker run --rm -i --network l04-ref-api-go-gin_aforo -e RATE=500 -e TOKEN -e ORG grafana/k6:1.8.3@sha256:... run - < bench/k6-read.js
+// TOKENS_FILE (one access token per line, mounted into the container) spreads the requests over a
+// pool of members so each stays under the quota: then every answer must be 200 and the run
+// measures the read itself (PostgreSQL behind two replicas, wave 2).
 import http from "k6/http";
 import { check } from "k6";
+import exec from "k6/execution";
 
 const RATE = Number(__ENV.RATE || 200);
 const BASE = __ENV.BASE || "http://caddy:8080";
-const PARAMS = {
-  headers: { Authorization: `Bearer ${__ENV.TOKEN}` },
-  responseCallback: http.expectedStatuses(200, 429),
-};
+const POOL = __ENV.TOKENS_FILE ? open(__ENV.TOKENS_FILE).split(/\r?\n/).filter((t) => t) : [__ENV.TOKEN];
+const EXPECTED = __ENV.TOKENS_FILE ? [200] : [200, 429];
+const params = (i) => ({
+  headers: { Authorization: `Bearer ${POOL[i % POOL.length]}` },
+  responseCallback: http.expectedStatuses(...EXPECTED),
+});
 
 export const options = {
   scenarios: {
@@ -23,6 +29,13 @@ export const options = {
 };
 
 export default function () {
-  const r = http.get(`${BASE}/api/v1/orgs/${__ENV.ORG}/events`, PARAMS);
-  check(r, { "200 or 429": (res) => res.status === 200 || res.status === 429 });
+  // A test-wide counter: every member of the pool gets the same share (a per-VU counter overlapped
+  // and pushed some members over the quota at 3,000/s, E022).
+  const r = http.get(`${BASE}/api/v1/orgs/${__ENV.ORG}/events`, params(exec.scenario.iterationInTest));
+  check(r, {
+    expected: (res) => EXPECTED.includes(res.status),
+    "status 429": (res) => res.status === 429, // the summary shows what the failures were
+    "status 5xx": (res) => res.status >= 500,
+    "no response": (res) => res.status === 0,
+  });
 }

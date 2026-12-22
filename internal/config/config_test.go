@@ -96,3 +96,22 @@ func TestHardeningRefusals(t *testing.T) {
 	_, err = FromEnv()
 	require.ErrorContains(t, err, "AFORO_JWT_PRIVATE_KEY_FILE")
 }
+
+// An unreadable secret file stops the start instead of running without the secret.
+func TestUnreadableSecretFileIsAnError(t *testing.T) {
+	t.Setenv("AFORO_TEST_MODE", "true")
+	t.Setenv("AFORO_REDIS_PASSWORD", "")
+	t.Setenv("AFORO_REDIS_PASSWORD_FILE", filepath.Join(t.TempDir(), "missing"))
+	_, err := FromEnv()
+	require.ErrorContains(t, err, "AFORO_REDIS_PASSWORD_FILE cannot be read")
+	t.Setenv("AFORO_REDIS_PASSWORD_FILE", "")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY", "")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "AFORO_WEBHOOK_SECRET_KEY_FILE cannot be read")
+	t.Setenv("AFORO_WEBHOOK_SECRET_KEY_FILE", "")
+	t.Setenv("AFORO_DB_URL", "postgres://aforo@h/db")
+	t.Setenv("AFORO_DB_PASSWORD_FILE", filepath.Join(t.TempDir(), "missing"))
+	_, err = FromEnv()
+	require.ErrorContains(t, err, "AFORO_DB_PASSWORD_FILE cannot be read")
+}

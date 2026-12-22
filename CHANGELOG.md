@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- PostgreSQL backend for the service (ADR 0007): `AFORO_DB_URL=postgres://…` (password from
+  `AFORO_DB_PASSWORD_FILE`) runs the same use cases through one store port; migrations under an
+  advisory lock; the two-replica `compose.yaml` stack runs (full conformance 379/379 through Caddy).
+- `AFORO_TEST_DB_URL` runs the Go suite on PostgreSQL; two-replica tests (`replicas_test.go`).
+
+### Fixed
+
+- Two replicas on one database: mutations lock their organization row, refresh-token rotation and
+  webhook attempt records lock their row; a concurrent cancel no longer applies twice.
+- Concurrent register / create-organization answer `409` instead of `500` on a unique violation;
+  accepting an invitation re-reads it under the organization lock.
+- An unreadable `*_FILE` secret stops the start instead of running without the secret.
+- Caddy probes the replicas every 2 s and retries on the other one (was 30 s of `503` after a cold
+  start).
+
 ## [1.1.0] — 2026-11-21
 
 Follows contract r1-aforo-spec 2.0.0 (pin `v2.0.0`, embedded OpenAPI 2.0.0, `conformsTo: 2.x`).

@@ -20,8 +20,9 @@ cada reserva, SQL tipado con sqlc y Redis para el límite de tasa compartido ent
 | Rápido (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
 | Pruebas propias | Pruebas unitarias y de integración en Go, carrera propia con 500 goroutines, fuzzing, ≥ 85 % de líneas | `make test` |
 
-Las cifras de latencia (p95, RPS máximo con 1 y 2 réplicas) necesitan PostgreSQL y las dos
-réplicas: llegan con la fase Docker ([`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md)).
+El 2026-12-21 el perfil completo también pasó **379/379 a través de Caddy contra dos réplicas sobre
+PostgreSQL 18** ([ADR 0007](docs/adr/0007-one-store-port-two-backends.md)); las cifras de latencia
+con 1 y 2 réplicas están en [`docs/docker-phase.md`](docs/docker-phase.md).
 
 ## Inicio en 3 comandos
 
@@ -91,9 +92,10 @@ independientes están en [`docs/reviews/`](docs/reviews/).
 
 ## Limitaciones
 
-- El modo local corre sobre SQLite con un solo escritor; PostgreSQL 18, Redis 8, la demo de dos
-  réplicas, la imagen, ZAP, `-race` y el benchmark son la fase Docker.
-- `go test -race` necesita cgo, que este Windows no tiene.
+- El modo local corre sobre SQLite con un solo escritor; PostgreSQL (`AFORO_DB_URL=postgres://…`),
+  Redis 8 y las dos réplicas necesitan Docker (`compose.yaml`, `docs/docker-phase.md`). En
+  PostgreSQL cada mutación bloquea la fila de su organización (ADR 0007).
+- `go test -race` necesita cgo, que este Windows no tiene; corre en la imagen Linux fijada de golang.
 - Sin despliegue público: la API es una demo local (ficha R1).
 
 ## Trabaja conmigo

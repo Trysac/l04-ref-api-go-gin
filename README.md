@@ -28,9 +28,10 @@ every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas
 What the races prove today: locally every mutation runs on SQLite's single writer, so they prove the
 use cases stay exact under concurrent HTTP traffic. The conditional UPDATE against concurrent
 PostgreSQL transactions is proven by the `docker`-tagged tests ([ADR 0006](docs/adr/0006-local-lite-to-postgres-mapping.md)).
-
-Latency figures (p95, maximum RPS with 1 and 2 replicas) need PostgreSQL and the two-replica stack:
-they come with the docker phase ([`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md)).
+On 2026-12-21 the full profile also passed **379/379 through Caddy against two replicas on
+PostgreSQL 18** ([ADR 0007](docs/adr/0007-one-store-port-two-backends.md),
+[`evidence/2026-12-21/conformance-L04.json`](evidence/2026-12-21/conformance-L04.json)); latency
+figures with 1 and 2 replicas are in [`docs/docker-phase.md`](docs/docker-phase.md).
 
 ## Start in 3 commands
 
@@ -110,11 +111,12 @@ see [`docs/development-report.md`](docs/development-report.md). Independent agen
 
 ## Limitations
 
-- Local-lite runs on SQLite with one writer; the PostgreSQL adapter is written and compiled, but
-  running it (and Redis 8, the two-replica demo, the image, ZAP, `-race`, the bench) is the docker
-  phase.
-- `go test -race` needs cgo, which this Windows setup lacks; concurrency is verified by the suite's
-  race layer and an own 500-goroutine race.
+- Local-lite runs on SQLite with one writer; PostgreSQL (`AFORO_DB_URL=postgres://…`), Redis 8 and
+  the two-replica stack need Docker (`compose.yaml`, [`docs/docker-phase.md`](docs/docker-phase.md)).
+  On PostgreSQL every mutation locks its organization row (ADR 0007), so one tenant's writes
+  serialize.
+- `go test -race` needs cgo, which this Windows setup lacks; it runs in the pinned Linux golang
+  image (docs/docker-phase.md).
 - No public deployment: the API is a local demo (R1 sheet).
 
 ## Work with me

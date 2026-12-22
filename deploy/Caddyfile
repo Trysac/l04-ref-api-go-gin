@@ -6,6 +6,12 @@
 	reverse_proxy {$AFORO_UPSTREAMS:api1:8080 api2:8080} {
 		lb_policy round_robin
 		health_uri /readyz
+		# Probe every 2 s (the default 30 s left the edge answering 503 for 30 s after a cold
+		# start, and kept routing to a dead replica as long); a request that cannot reach one
+		# replica is retried on the other for up to 3 s.
+		health_interval 2s
+		health_timeout 1s
+		lb_try_duration 3s
 	}
 	header {
 		X-Content-Type-Options "nosniff"
