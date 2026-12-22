@@ -10,6 +10,6 @@ services:
     environment: *test
   api2:
     environment: *test
-  caddy:
+  edge:
     environment:
-      AFORO_EDGE_HIDDEN: /debug/*
+      AFORO_EDGE_METRICS: shown # the suite checks /metrics (HURL-001, ST-011); /debug/* stays hidden

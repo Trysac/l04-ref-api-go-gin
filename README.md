@@ -48,7 +48,7 @@ missing.
 
 | Port (127.0.0.1) | Use |
 |---|---|
-| 20480 | API in test mode (`make up`, conformance target); Caddy in the docker phase |
+| 20480 | API in test mode (`make up`, conformance target); the HAProxy edge in the docker phase |
 | 20481 | non-test probe instance (`--non-test-target`) |
 | 20486 | Jaeger UI (docker phase, `--profile full`) |
 | 20490 | local webhook receiver (reserved) |
@@ -72,8 +72,8 @@ flowchart LR
 - `internal/domain`: pure rules RN-01…RN-08, JSON Patch, CSV, iCal.
 - `internal/store`: sqlc queries (`db/queries`), goose migrations (`db/migrations`), seed loader.
 - `internal/redisx`, `internal/webhook`, `internal/security`, `internal/config`.
-- Production design: PostgreSQL 18 (`db/postgres/schema.sql`), Redis 8, two replicas behind Caddy
-  (`compose.yaml`), distroless image (`Dockerfile`).
+- Production design: PostgreSQL 18 (`db/postgres/schema.sql`), Redis 8, two replicas behind an HAProxy
+  edge (`compose.yaml`, [ADR 0010](docs/adr/0010-edge-and-images-without-high-findings.md)), distroless image (`Dockerfile`).
 
 ## Concurrency strategy
 

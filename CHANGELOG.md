@@ -4,6 +4,10 @@
 
 ### Added
 
+- SQL and Redis spans under each request (otelpgx, redisotel; ADR 0009): a booking trace shows
+  `GetEventForUpdate`, the conditional update and `COMMIT` with their durations. Probes and
+  `/metrics` are not traced.
+- `aforo probe` and a HEALTHCHECK in the API image; HEALTHCHECKs in every derived image.
 - PostgreSQL backend for the service (ADR 0007): `AFORO_DB_URL=postgres://…` (password from
   `AFORO_DB_PASSWORD_FILE`) runs the same use cases through one store port; migrations under an
   advisory lock; the two-replica `compose.yaml` stack runs (full conformance 379/379 through Caddy).
@@ -11,6 +15,14 @@
 
 ### Changed
 
+- Edge: HAProxy 3.2 LTS replaces Caddy (ADR 0010); PostgreSQL, Redis, Jaeger and the receiver
+  run Alpine-based official images with `apk upgrade`; the API runs on distroless Debian 13. Trivy:
+  0 Critical / 0 High on every image except Jaeger's own binary (docs/security-notes.md).
+- No OTLP exporter without an endpoint (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, then
+  `OTEL_EXPORTER_OTLP_ENDPOINT`; `OTEL_TRACES_EXPORTER=none` turns it off); compose sets it only
+  through `AFORO_OTLP_ENDPOINT` (replicas no longer log a failed export every 5 s).
+- Webhook deliveries are leased with `FOR UPDATE SKIP LOCKED`.
+- An event's bookings, a webhook's deliveries and the audit page by keyset (ADR 0011).
 - Bookings on PostgreSQL take a shared lock on their organization and an exclusive lock on their
   event (ADR 0008): about four times the booking throughput of one organization (measured).
 - Caddy: passive health checks and GET/HEAD retry on the other replica (a killed replica no longer
@@ -19,6 +31,7 @@
 
 ### Fixed
 
+- The compose webhook receiver (profile `full`) exited at start: `receiver.py` has no entry point (E027).
 - Test mode on PostgreSQL no longer reseeds the shared database when a replica restarts (E024).
 - The pre-push hook skips the gate for pushes that only touch devlog/ (E023).
 

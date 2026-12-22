@@ -31,9 +31,6 @@ SELECT * FROM webhook_deliveries WHERE id = @id;
 -- of the same delivery do not interleave.
 SELECT * FROM webhook_deliveries WHERE id = @id FOR UPDATE;
 
--- name: ListDeliveries :many
-SELECT * FROM webhook_deliveries WHERE webhook_id = @webhook_id ORDER BY seq DESC;
-
 -- name: DueDeliveries :many
 -- Heads of each (subscription, resource) queue that are due and not leased: deliveries of one
 -- resource keep commit order (spec section 3.6, issue #14); different resources run in parallel.
@@ -48,8 +45,13 @@ ORDER BY d.seq
 LIMIT @max_jobs;
 
 -- name: LeaseDelivery :one
+-- The row is taken with SKIP LOCKED: when the other replica's worker is leasing it, or an attempt
+-- is being recorded, this one moves on instead of queueing on the row lock (it was the most frequent
+-- lock wait under the booking bench at 200-400/s, ADR 0008). No row means "not yours", as before.
 UPDATE webhook_deliveries SET lease_until_unix_ms = @lease_until
-WHERE id = @id AND status = 'pending' AND lease_until_unix_ms < @now_ms
+WHERE id = (SELECT x.id FROM webhook_deliveries x
+            WHERE x.id = @id AND x.status = 'pending' AND x.lease_until_unix_ms < @now_ms
+            FOR UPDATE SKIP LOCKED)
 RETURNING id;
 
 -- name: RecordAttempt :exec
@@ -94,3 +96,9 @@ WHERE d.id IN (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING d.*;
+
+-- name: ListDeliveriesPage :many
+-- Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+SELECT * FROM webhook_deliveries WHERE webhook_id = @webhook_id AND seq < @before_seq::bigint
+ORDER BY seq DESC
+LIMIT @max_rows;

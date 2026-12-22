@@ -36,8 +36,9 @@ type Store struct {
 // Open connects to url, applies the migrations and returns the store.
 func Open(ctx context.Context, url string) (*Store, error) { return OpenWithPassword(ctx, url, "") }
 
-// OpenWithPassword is Open with the password kept out of the URL (AFORO_DB_PASSWORD_FILE).
-func OpenWithPassword(ctx context.Context, url, password string) (*Store, error) {
+// OpenWithPassword is Open with the password kept out of the URL (AFORO_DB_PASSWORD_FILE). A
+// tracer, when given, sees every statement and pool acquire (telemetry, ADR 0009).
+func OpenWithPassword(ctx context.Context, url, password string, tracer ...pgx.QueryTracer) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, errors.New("AFORO_DB_URL: not a valid PostgreSQL URL") // never echo the URL
@@ -46,6 +47,9 @@ func OpenWithPassword(ctx context.Context, url, password string) (*Store, error)
 		cfg.ConnConfig.Password = password
 	}
 	cfg.MaxConns = PoolSize
+	if len(tracer) > 0 && tracer[0] != nil {
+		cfg.ConnConfig.Tracer = tracer[0]
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

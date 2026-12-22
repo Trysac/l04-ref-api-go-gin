@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -20,17 +21,14 @@ import (
 	"time"
 	_ "time/tzdata" // IANA zones on every OS (venue time zones, iCal)
 
-	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/propagation"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/api"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/config"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/redisx"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/security"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
+	"github.com/Trysac/l04-ref-api-go-gin/internal/telemetry"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/webhook"
 )
 
@@ -38,6 +36,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "keygen" { // aforo keygen > jwt.pem
 		if err := keygen(os.Stdout); err != nil {
 			slog.Error("keygen", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "probe" { // the image's HEALTHCHECK (distroless: no curl)
+		if err := probe(probeURL(), 2*time.Second); err != nil {
+			slog.Error("probe", "error", err)
 			os.Exit(1)
 		}
 		return
@@ -57,7 +62,14 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := openStore(ctx, settings)
+	// Tracing first, so the pgx pool and the Redis client are opened with their hooks; without
+	// an OTLP endpoint nothing starts (ADR 0009).
+	tr, err := telemetry.Setup(ctx, settings.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	defer tr.Shutdown()
+	st, err := openStore(ctx, settings, tr.SQL)
 	if err != nil {
 		return err
 	}
@@ -67,6 +79,9 @@ func run() error {
 		return err
 	}
 	defer func() { _ = rds.Close() }()
+	if err := tr.Redis(rds.C); err != nil {
+		return err
+	}
 	issuer, err := security.NewIssuer(settings.JWTKeyFile)
 	if err != nil {
 		return err
@@ -75,12 +90,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	deps := api.Deps{Settings: settings, Store: st, Redis: rds, Clock: settings.Clock(), Issuer: issuer, Box: box}
-	shutdownTracing, err := tracing(ctx, settings, &deps)
-	if err != nil {
-		return err
-	}
-	defer shutdownTracing()
+	deps := api.Deps{Settings: settings, Store: st, Redis: rds, Clock: settings.Clock(), Issuer: issuer, Box: box,
+		OTel: tr.HTTP}
 
 	dispatcher := webhook.New(&webhook.Dispatcher{Store: st, Box: box, Clock: deps.Clock, TestMode: settings.TestMode})
 	deps.Wake = dispatcher.Wake
@@ -111,7 +122,8 @@ func run() error {
 	errs := make(chan error, 1)
 	go func() {
 		slog.Info("aforo listening", "addr", httpServer.Addr, "testMode", settings.TestMode,
-			"db", st.Engine(), "redis", map[bool]string{true: "embedded", false: "external"}[rds.Embedded])
+			"db", st.Engine(), "redis", map[bool]string{true: "embedded", false: "external"}[rds.Embedded],
+			"tracing", tr.Enabled())
 		errs <- httpServer.ListenAndServe()
 	}()
 	select {
@@ -134,9 +146,9 @@ func run() error {
 
 // openStore picks the backend (ADR 0007): PostgreSQL for a postgres:// AFORO_DB_URL (shared by
 // replicas; test mode reseeds it in api.New), otherwise the SQLite file, fresh in test mode.
-func openStore(ctx context.Context, s config.Settings) (*store.Store, error) {
+func openStore(ctx context.Context, s config.Settings, tracer pgx.QueryTracer) (*store.Store, error) {
 	if s.DBURL != "" {
-		return store.OpenPostgres(ctx, s.DBURL, s.DBPassword)
+		return store.OpenPostgres(ctx, s.DBURL, s.DBPassword, tracer)
 	}
 	if s.TestMode {
 		return store.OpenFresh(ctx, s.DBPath) // test mode always starts from the seed
@@ -153,27 +165,6 @@ func servePprof(addr string) {
 	if err := s.ListenAndServe(); err != nil {
 		slog.Warn("pprof stopped", "error", err)
 	}
-}
-
-// tracing wires OpenTelemetry only when OTEL_EXPORTER_OTLP_ENDPOINT is set (L01 review F1):
-// otelgin spans per request, W3C traceparent in and out.
-func tracing(ctx context.Context, s config.Settings, deps *api.Deps) (func(), error) {
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
-	if s.OTLPEndpoint == "" {
-		return func() {}, nil
-	}
-	exp, err := otlptracehttp.New(ctx)
-	if err != nil {
-		return nil, err
-	}
-	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp))
-	otel.SetTracerProvider(tp)
-	deps.OTel = otelgin.Middleware("aforo-l04")
-	return func() {
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = tp.Shutdown(c)
-	}, nil
 }
 
 // keygen prints a new P-256 private key (PKCS#8 PEM) for AFORO_JWT_PRIVATE_KEY_FILE.
@@ -203,4 +194,27 @@ func janitor(ctx context.Context, st *store.Store, clock config.Clock) {
 		case <-t.C:
 		}
 	}
+}
+
+// probeURL is the readiness endpoint of this process, on loopback and AFORO_PORT.
+func probeURL() string {
+	port := os.Getenv("AFORO_PORT")
+	if port == "" {
+		port = "8080"
+	}
+	return "http://" + net.JoinHostPort("127.0.0.1", port) + "/readyz"
+}
+
+// probe succeeds when url answers 200 within timeout (Docker HEALTHCHECK: ready to serve).
+func probe(url string, timeout time.Duration) error {
+	c := &http.Client{Timeout: timeout}
+	resp, err := c.Get(url) //nolint:noctx // one-shot CLI call bounded by the client timeout
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %d", url, resp.StatusCode)
+	}
+	return nil
 }

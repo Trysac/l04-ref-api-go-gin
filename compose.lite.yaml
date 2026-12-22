@@ -1,13 +1,11 @@
-# Local-lite in compose (docs/docker-phase.md): Caddy -> one replica on SQLite (tmpfs) -> the real
+# Local-lite in compose (docs/docker-phase.md): edge -> one replica on SQLite (tmpfs) -> the real
 # Redis 8. The default compose.yaml runs two replicas on PostgreSQL (ADR 0007).
 #
 #   python scripts/compose_secrets.py
 #   docker compose -f compose.yaml -f compose.lite.yaml up -d --wait                       # production-like
 #   docker compose -f compose.yaml -f compose.lite.yaml -f compose.test.yaml up -d --wait  # test mode
 services:
-  caddy:
-    environment:
-      AFORO_UPSTREAMS: api1:8080
+  edge: # api2 is not started: the edge keeps it in maintenance (no address)
     depends_on: !override [api1]
   api1:
     environment:

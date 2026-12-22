@@ -40,19 +40,15 @@ func listEventBookings(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, err := q.ListEventBookings(r.ctx(), e.ID)
-	if err != nil {
-		return nil, err
-	}
-	items := all[:0:0]
-	for _, b := range all {
-		if !hasStatus || b.Status == status {
-			items = append(items, b)
-		}
-	}
-	p, err := page(s, r, "bookings:"+e.ID, items, func(xs []db.Booking) ([]map[string]any, error) {
-		return bookingsWire(r.ctx(), q, xs)
-	})
+	p, err := keyPage(s, r, "bookings:"+e.ID, pageKey{T: firstStamp},
+		func(after pageKey, n int64) ([]db.Booking, error) {
+			return q.ListEventBookingsPage(r.ctx(), db.ListEventBookingsPageParams{
+				EventID: e.ID, Status: sql.NullString{String: status, Valid: hasStatus},
+				AfterCreatedAt: after.T, AfterSeq: after.Q, MaxRows: n,
+			})
+		},
+		func(b db.Booking) pageKey { return pageKey{T: b.CreatedAt, Q: b.Seq} },
+		func(xs []db.Booking) ([]map[string]any, error) { return bookingsWire(r.ctx(), q, xs) })
 	if err != nil {
 		return nil, err
 	}

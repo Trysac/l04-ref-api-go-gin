@@ -57,9 +57,14 @@ type Querier interface {
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
 	LeaseDelivery(ctx context.Context, arg LeaseDeliveryParams) (string, error)
-	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditEntry, error)
-	ListDeliveries(ctx context.Context, webhookID string) ([]WebhookDelivery, error)
+	// Keyset page (ADR 0011): newest first, the entries before before_seq, at most max_rows.
+	ListAuditPage(ctx context.Context, arg ListAuditPageParams) ([]AuditEntry, error)
+	// Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+	ListDeliveriesPage(ctx context.Context, arg ListDeliveriesPageParams) ([]WebhookDelivery, error)
 	ListEventBookings(ctx context.Context, eventID string) ([]Booking, error)
+	// Keyset page (ADR 0011): the rows after (after_created_at, after_seq) in list order, at most
+	// max_rows; served by bookings_event when filtered by status.
+	ListEventBookingsPage(ctx context.Context, arg ListEventBookingsPageParams) ([]Booking, error)
 	ListMembers(ctx context.Context, orgID string) ([]ListMembersRow, error)
 	ListMyInvitations(ctx context.Context, arg ListMyInvitationsParams) ([]ListMyInvitationsRow, error)
 	ListOrgEvents(ctx context.Context, orgID string) ([]Event, error)

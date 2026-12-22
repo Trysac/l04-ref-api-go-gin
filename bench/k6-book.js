@@ -10,7 +10,7 @@ import { check } from "k6";
 import exec from "k6/execution";
 
 const RATE = Number(__ENV.RATE || 100);
-const BASE = __ENV.BASE || "http://caddy:8080";
+const BASE = __ENV.BASE || "http://edge:8080";
 const ORG = __ENV.ORG;
 const EVENTS = Number(__ENV.EVENTS || 20);
 const MEMBERS = Number(__ENV.MEMBERS || 2000);

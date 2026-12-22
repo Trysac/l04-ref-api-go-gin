@@ -18,3 +18,18 @@ Runner: `docker compose -f compose.yaml -f compose.lite.yaml -f compose.test.yam
 | D5 | `go test -race` over the whole suite in a Linux container (needs cgo) | S1 | inline | done (go test -race in Linux: 8/8 packages, no data race; wave 2: 8/8 on SQLite and internal/api + internal/store on PostgreSQL, no data race) |  |
 | D6 | k6 bench with 1 and 2 replicas (max RPS with p99 < 250 ms, Redis latency on the rate limit) and lock contention sampling | S1 | inline | done (1 replica 12-17: ~1,940/s at p99 164 ms on the rate-limited path; 2 replicas on PostgreSQL 12-21: 3,000/s at p99 4.6 ms on that path, and on the 200-only path over 2,500 members ~2,950/s at p99 52 ms, 0 failed; lock sampling under the booking bench showed the organization lock as the bottleneck (~160/s), bookings now lock their event: 658/s at 800/s target, ADR 0008; failover 0 failed with stop or kill; docs/docker-phase.md) |  |
 | D7 | Jaeger and the webhook receiver in compose; OTLP traces end to end | S1 | inline | done (Jaeger 2.11.0 receives aforo-l04; HTTP spans only; wave 2: both replicas report, told apart by service.instance.id) |  |
+
+## Wave 3 (2026-12-22): vulnerabilities, tracing, lease, pagination
+
+Miguel: every vulnerability has to be fixed; the other decisions are delegated. Each decision below is
+"Accepted (decision delegated by Miguel, 2026-12-22)" with its reason in the ADR named.
+
+| ID | Task | Route | Status | Commit |
+|---|---|---|---|---|
+| W3-1 | Vulnerability sweep: govulncheck, osv-scanner, `trivy fs` and `trivy image` on every image, all severities; fix everything with a fix | inline | done (before: 14 Critical / 444 High over the compose images, API 0 / 0 / 4 Unknown, 1 Low misconfig; after: 0 / 0 everywhere except the Jaeger binary 0 / 9 / 6 Medium / 1 Unknown, listed by ID in docs/security-notes.md; ADR 0010) |  |
+| W3-2 | SQL (otelpgx) and Redis (redisotel) spans; Jaeger shows a booking trace with SQL spans; overhead on vs off | inline | done (ADR 0009; 492 of 492 booking traces read back from Jaeger have `GetEventForUpdate`; reads at 1,000/s p99 11.6 -> 19.4 ms, bookings below saturation within noise, 800/s target 754 -> 689/s; probes not traced; Jaeger bounded, E032) |  |
+| W3-3 | No OTLP exporter without an endpoint | inline | done (0 export errors per replica in the default profile) |  |
+| W3-4 | Lease webhook deliveries with `FOR UPDATE SKIP LOCKED`; booking bench before and after | inline | done (`LeaseDelivery` waits 9 / 62 / 36 -> 0 / 0 / 0 at 200 / 400 / 800 per s; `TestLeaseSkipsALockedDelivery` on PostgreSQL) |  |
+| W3-5 | Keyset pagination where the contract allows it | inline | done (ADR 0011: bookings of an event, deliveries, audit; conformance 379/379) |  |
+| W3-6 | Coverage above 85.0 % with real tests | inline | done (85.5 %, 108 tests) |  |
+| W3-7 | Small fixes found on the way | inline | done (receiver never ran, E027; Redis read-only + snapshots, E031; Jaeger memory, E032; HEALTHCHECKs; `aforo probe`) |  |

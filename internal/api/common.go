@@ -222,13 +222,9 @@ type cursorPayload struct {
 	O int    `json:"o"`
 }
 
-// page slices items behind an HMAC-signed opaque cursor bound to the listing and its filters,
-// so a cursor of another listing (or a tampered one) is 400 invalid-cursor.
-func page[T any](s *Server, r *req, scope string, items []T, render func([]T) ([]map[string]any, error)) (map[string]any, error) {
-	n, err := limit(r)
-	if err != nil {
-		return nil, err
-	}
+// bound is the listing a cursor belongs to: its scope plus every filter, so a cursor of another
+// listing or of other filters is 400 invalid-cursor.
+func bound(r *req, scope string) string {
 	keys := make([]string, 0, len(r.query))
 	for k := range r.query {
 		if k != "limit" && k != "cursor" {
@@ -240,7 +236,17 @@ func page[T any](s *Server, r *req, scope string, items []T, render func([]T) ([
 	for _, k := range keys {
 		filters.WriteString(k + "=" + r.query[k] + "&")
 	}
-	bound := scope + "?" + filters.String()
+	return scope + "?" + filters.String()
+}
+
+// page slices items behind an HMAC-signed opaque cursor bound to the listing and its filters,
+// so a cursor of another listing (or a tampered one) is 400 invalid-cursor.
+func page[T any](s *Server, r *req, scope string, items []T, render func([]T) ([]map[string]any, error)) (map[string]any, error) {
+	n, err := limit(r)
+	if err != nil {
+		return nil, err
+	}
+	bound := bound(r, scope)
 	offset := 0
 	if raw, present := r.query["cursor"]; present {
 		var c cursorPayload
@@ -263,6 +269,61 @@ func page[T any](s *Server, r *req, scope string, items []T, render func([]T) ([
 	if offset+n < len(items) {
 		raw, _ := json.Marshal(cursorPayload{S: bound, O: offset + n})
 		next = s.signer.Sign(raw)
+	}
+	return map[string]any{"data": data, "nextCursor": next}, nil
+}
+
+// pageKey is the position of a row in a keyset listing (ADR 0011): its sort timestamp, if the
+// listing sorts by one, and its creation sequence.
+type pageKey struct {
+	T string `json:"t,omitempty"`
+	Q int64  `json:"q"`
+}
+
+// firstStamp sorts before every stored timestamp (both engines): the key before the first row of
+// a listing in (created_at, seq) order.
+const firstStamp = "0001-01-01T00:00:00Z"
+
+type keyCursor struct {
+	S string   `json:"s"`
+	K *pageKey `json:"k"`
+}
+
+// keyPage is page for listings that grow without bound (an event's bookings, deliveries, the
+// audit): the database returns only the rows after the cursor's key, at most limit + 1, instead
+// of the whole listing being read and sliced. The cursor stays opaque, signed and bound to the
+// listing and its filters (spec §3.3); first is the key before the first row.
+func keyPage[T any](s *Server, r *req, scope string, first pageKey, fetch func(after pageKey, n int64) ([]T, error),
+	key func(T) pageKey, render func([]T) ([]map[string]any, error),
+) (map[string]any, error) {
+	n, err := limit(r)
+	if err != nil {
+		return nil, err
+	}
+	bound := bound(r, scope)
+	after := first
+	if raw, present := r.query["cursor"]; present {
+		var c keyCursor
+		payload := s.signer.Verify(raw)
+		if payload == nil || json.Unmarshal(payload, &c) != nil || c.S != bound || c.K == nil {
+			return nil, problem("invalid-cursor")
+		}
+		after = *c.K
+	}
+	rows, err := fetch(after, int64(n)+1)
+	if err != nil {
+		return nil, err
+	}
+	var next any
+	if len(rows) > n {
+		rows = rows[:n]
+		k := key(rows[n-1])
+		raw, _ := json.Marshal(keyCursor{S: bound, K: &k})
+		next = s.signer.Sign(raw)
+	}
+	data, err := render(rows)
+	if err != nil {
+		return nil, err
 	}
 	return map[string]any{"data": data, "nextCursor": next}, nil
 }

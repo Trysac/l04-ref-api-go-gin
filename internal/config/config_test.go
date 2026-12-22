@@ -115,3 +115,24 @@ func TestUnreadableSecretFileIsAnError(t *testing.T) {
 	_, err = FromEnv()
 	require.ErrorContains(t, err, "AFORO_DB_PASSWORD_FILE cannot be read")
 }
+
+// Traces go to the traces-specific endpoint first, then the generic one, and nowhere when the
+// exporter is "none" or nothing is set (ADR 0009: no exporter starts without an endpoint).
+func TestOTLPEndpointPrecedence(t *testing.T) {
+	t.Setenv("AFORO_TEST_MODE", "true")
+	for _, c := range []struct{ exporter, traces, generic, want string }{
+		{"", "", "", ""},
+		{"", "", "http://jaeger:4318", "http://jaeger:4318"},
+		{"", "http://traces:4318/v1/traces", "http://jaeger:4318", "http://traces:4318/v1/traces"},
+		{"none", "", "http://jaeger:4318", ""},
+		{" None ", "http://traces:4318", "", ""},
+		{"otlp", "", " http://jaeger:4318 ", "http://jaeger:4318"},
+	} {
+		t.Setenv("OTEL_TRACES_EXPORTER", c.exporter)
+		t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", c.traces)
+		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", c.generic)
+		s, err := FromEnv()
+		require.NoError(t, err)
+		require.Equal(t, c.want, s.OTLPEndpoint, "%+v", c)
+	}
+}

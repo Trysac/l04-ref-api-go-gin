@@ -1,12 +1,17 @@
-# Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind Caddy, sharing PostgreSQL 18
-# and Redis 8 for rate limits and in-flight idempotency keys (sheet §1); the API selects PostgreSQL
-# from the postgres:// AFORO_DB_URL (ADR 0007). Images pinned by tag and digest
-# (docs/docker-phase.md). Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
+# Docker phase (odd/tasks/docker-phase.md D2): two API replicas behind an HAProxy edge, sharing
+# PostgreSQL 18 and Redis 8 for rate limits and in-flight idempotency keys (sheet §1); the API
+# selects PostgreSQL from the postgres:// AFORO_DB_URL (ADR 0007). Every image is an official one
+# pinned by tag and digest; edge, PostgreSQL, Redis, Jaeger and the receiver add only the Alpine
+# fixes published after their base was built (deploy/*/Dockerfile, ADR 0010, docs/docker-phase.md).
+# Ports stay on 127.0.0.1 inside the 20400-20499 block (protocol §3.1).
 #
 #   python scripts/compose_secrets.py
-#   docker compose up -d --wait                          # caddy, 2 replicas, postgres, redis
+#   docker compose build                                 # api, edge, postgres, redis (+ full profile)
+#   docker compose up -d --wait                          # edge, 2 replicas, postgres, redis
 #   docker compose -f compose.yaml -f compose.test.yaml up -d --wait   # same, in test mode (conformance)
-#   docker compose --profile full up -d                  # + jaeger and the suite's webhook receiver
+#   AFORO_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile full up -d   # + jaeger, receiver
+#
+# Without AFORO_OTLP_ENDPOINT the replicas start no trace exporter (ADR 0009).
 #
 # Secrets live in deploy/secrets/ (git-ignored): `aforo keygen > deploy/secrets/jwt.pem`, and
 # 32+ random characters in webhook.key, postgres.password and redis.password.
@@ -24,7 +29,7 @@ x-api: &api
     AFORO_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt
     AFORO_WEBHOOK_SECRET_KEY_FILE: /run/secrets/webhook
     AFORO_TRUSTED_PROXIES: 172.30.0.2 # exact IPs only (spec §3.5)
-    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${AFORO_OTLP_ENDPOINT:-}
     OTEL_SERVICE_NAME: aforo-l04
   secrets: [jwt, webhook, postgres_password, redis_password]
   networks: [aforo]
@@ -33,12 +38,13 @@ x-api: &api
     redis: { condition: service_started }
 
 services:
-  caddy:
-    image: caddy:2.10.2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
-    mem_limit: 192m # peak 126 MiB under the 4,000/s read bench (64 MiB was at its cap): docs/docker-phase.md
+  edge:
+    build: deploy/haproxy
+    image: aforo-l04-edge:local
+    read_only: true
+    mem_limit: 128m
     ports: ["127.0.0.1:20480:8080"]
     networks: { aforo: { ipv4_address: 172.30.0.2 } }
-    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro"]
     depends_on: [api1, api2]
   api1:
     <<: *api
@@ -51,7 +57,8 @@ services:
       <<: *api-env
       OTEL_RESOURCE_ATTRIBUTES: service.instance.id=api2
   postgres:
-    image: postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    build: deploy/postgres
+    image: aforo-l04-postgres:local
     mem_limit: 512m
     environment:
       POSTGRES_USER: aforo
@@ -61,28 +68,39 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-U", "aforo"], interval: 2s, retries: 30 }
     networks: [aforo]
   redis:
-    image: redis:8.6.10@sha256:4c41cbb77010dfba6ef03ec6c76c031f898cc4e619c9223860deb1ccf8a13728
+    build: deploy/redis
+    image: aforo-l04-redis:local
+    read_only: true
     mem_limit: 128m
-    command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    # Nothing in Redis has to survive a restart (ADR 0003) and the filesystem is read-only, so no
+    # snapshots: with the image's default save points a failed BGSAVE stops all writes (E031).
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$(cat /run/secrets/redis_password)\""]
     secrets: [redis_password]
     networks: [aforo]
   jaeger:
-    image: jaegertracing/jaeger:2.11.0@sha256:b585df1b6299bbbd16bf7c679da30389349736e4b6bc8f4f500142a75bf26ca8
+    build: deploy/jaeger
+    image: aforo-l04-jaeger:local
     profiles: [full]
-    mem_limit: 256m
+    # The all-in-one memory store keeps 100,000 traces by default; with SQL spans a booking trace
+    # has ~25 spans and Jaeger was gone after the k6 bench at 256 MiB (E032). Bounded: peak 331 MB.
+    command: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces=2000"]
+    mem_limit: 512m
     ports: ["127.0.0.1:20486:16686"]
     networks: [aforo]
   receiver: # the suite's webhook receiver for WH-* checks against the stack
-    image: python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    build: deploy/receiver
+    image: aforo-l04-receiver:local
     profiles: [full]
     mem_limit: 128m
     volumes: ["./.aforo-spec:/spec:ro"]
-    command: ["python", "/spec/src/aforo_conformance/receiver.py", "--host", "0.0.0.0", "--port", "29101"]
+    # receiver.py is a module without an entry point (the suite runs it in-process), so the old
+    # command exited at once (E027): serve it explicitly.
+    command: ["python", "-c", "import sys; sys.path.insert(0, '/spec/src'); from aforo_conformance.receiver import Receiver; Receiver('0.0.0.0', 29101).server.serve_forever()"]
     networks: [aforo]
 
 networks:
   aforo:
-    # Dynamic addresses come from the upper half, so Caddy keeps its fixed 172.30.0.2 (the
+    # Dynamic addresses come from the upper half, so the edge keeps its fixed 172.30.0.2 (the
     # trusted proxy) whatever starts first.
     ipam: { config: [{ subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }] }
 

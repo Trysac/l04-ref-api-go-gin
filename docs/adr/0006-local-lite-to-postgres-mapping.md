@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Amended by: ADR-0007 (the service is wired to PostgreSQL through one port, 2026-12-21)
+- Amended by: ADR-0011 (keyset pages for an event's bookings, deliveries and the audit, 2026-12-22)
 - Date: 2026-11-21
 - Deciders: L04 principal engineer (agent)
 - Tags: revisable-por-miguel

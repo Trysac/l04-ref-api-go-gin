@@ -5,6 +5,22 @@ authorized Docker. Figures are from this run only.
 
 ## Images (official, tag and digest)
 
+Wave 3 (2026-12-22, ADR 0010) replaced the first seven rows; the wave 1-2 rows below are kept as
+the record of what those runs used. Current images (each `deploy/<service>/Dockerfile` adds
+`apk upgrade` and a HEALTHCHECK on top of the pinned official base):
+
+| Use | Image |
+|---|---|
+| Edge (compose), `deploy/haproxy` | `haproxy:3.2.29-alpine3.25@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62` |
+| PostgreSQL (compose, `make test-pg`), `deploy/postgres` | `postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5` |
+| Redis (compose), `deploy/redis` | `redis:8.6.10-alpine3.23@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22` |
+| Traces (profile `full`), `deploy/jaeger` | `jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e` |
+| Webhook receiver (profile `full`), `deploy/receiver` | `python:3.13.18-alpine3.25@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e` |
+| Build stage | `golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50` |
+| Runtime | `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` |
+
+Wave 1-2 images:
+
 | Use | Image |
 |---|---|
 | PostgreSQL (D1 tests, compose) | `postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` |
@@ -201,8 +217,93 @@ reaper off) and the whole Go suite with `AFORO_TEST_DB_URL`: green in 90 s. Not 
 security 148, webhooks 6, race 5 incl. RACE-01 with 300 clients, contract 51, newman 106). Memory
 after the run: api1 81 MiB, api2 68 MiB, PostgreSQL 207 MiB, Redis 4 MiB, Caddy 20 MiB (peak 29 MiB).
 
+## Wave 3 (2026-12-22) — vulnerabilities, HAProxy edge, spans, SKIP LOCKED
+
+Same laptop, other agents' stacks running at the same time (so latencies compare within one run,
+not with wave 2). Every decision: "Accepted (decision delegated by Miguel, 2026-12-22)", ADR 0009-0011.
+
+### Vulnerabilities (W3-1, ADR 0010)
+
+Trivy 0.77.0, all severities: 14 Critical / 444 High over the compose images before, 0 / 0 after on
+every image except the Jaeger 2.23.0 binary (0 / 9, profile `full`); per-image counts and residual
+IDs in docs/security-notes.md. Image sizes after: API 73.8 MB, edge 60.4 MB, PostgreSQL 453 MB,
+Redis 146 MB, Jaeger 192 MB, receiver 81.1 MB.
+
+### SKIP LOCKED lease A/B (W3-4)
+
+The wave 2 compose (Caddy, `postgres:18.7-trixie`) with the HEAD image (`before`) and the wave 3
+image (`after`), tracing off on both, `bench/book_bench.py` (one organization, k6-book.js, 20 s per
+rate, `pg_stat_activity` sampled every 100 ms):
+
+| Target/s | Image | Achieved/s | p50 ms | p99 ms | Failed | Lock waits (avg / max) | Waiting statements (samples) |
+|---|---|---|---|---|---|---|---|
+| 200 | before | 200.1 | 12.2 | 23.5 | 0 | 0.04 / 1 | LeaseDelivery 9 |
+| 200 | after | 200.1 | 12.5 | 38.4 | 0 | 0 / 0 | — |
+| 400 | before | 399.9 | 16.4 | 57.7 | 0 | 0.4 / 15 | LeaseDelivery 62, GetEventForUpdate 17 |
+| 400 | after | 399.4 | 19.6 | 95.5 | 0 | 0.2 / 15 | GetEventForUpdate 41 |
+| 800 | before | 795.4 | 37.8 | 142.3 | 0 | 6.34 / 24 | GetEventForUpdate 1,226, LeaseDelivery 36, GetMembership 4, GetDeliveryForUpdate 2 |
+| 800 | after | 797.6 | 22.6 | 100.2 | 0 | 1.68 / 20 | GetEventForUpdate 336 |
+
+The `LeaseDelivery` waits are gone. Latency moved both ways (p99 higher at 200 and 400, lower at
+800) with one run per cell on a shared laptop: no latency claim either way, kept for the lock waits.
+
+### Stack on the new images (W3-1, ADR 0010)
+
+- Full conformance through HAProxy against two replicas on `postgres:18.7-alpine3.25`: **379/379**
+  in 417 s (acceptance 63, security 148, webhooks 6, race 5, contract 51 in 361 s, newman 106),
+  `evidence/2026-12-22/conformance-L04.json`. The first attempt stopped at the newman layer with
+  `reset answered 500` after the other layers passed: Redis refused writes on its read-only
+  filesystem (E031), fixed and re-run.
+- Default profile, tracing off: 0 export errors in both replicas' logs (`tracing:false` in the
+  start line).
+- Reads (k6-read.js, pool of 2,500 members, through the edge): 1,000/s target: p99 6.69 ms, 0 failed
+  of 30,001; 3,000/s target: 2,897/s, p99 82.8 ms, 0 failed, 2,052 dropped; 4,000/s target: 3,136/s,
+  p99 267.5 ms, 0 failed, 16,989 dropped. Edge cgroup peak 38.5 MB (limit 128 MiB, no OOM).
+- Booking bench on this stack, tracing off: 200/s p99 23.1 ms, 400/s p99 38.8 ms, 800/s target
+  765.8/s p99 612.3 ms (lock waits on `GetEventForUpdate`, 0 failed).
+- Failover at 1,000/s for 40 s, api2 killed or stopped at +10 s and started at +25 s: **0 failed**
+  of 40,000 (kill) and 40,002 (stop), slowest request 1 s in both runs; api2 healthy
+  1.19 s / 1.30 s after its start. Edge peak after both 40.2 MB.
+- Memory after the runs: edge 28 MiB, api1 42 MiB, api2 26 MiB, PostgreSQL 259 MiB, Redis 6 MiB.
+
+### Traces (W3-2, ADR 0009)
+
+- A booking trace in Jaeger 2.23.0 (`/api/v3/traces`) has the server span and, under it, every
+  statement of the use case: in the bounded run 500 traces were read back, 492 of them bookings,
+  all 492 with a `GetEventForUpdate` span. The slowest one (952 ms at an 800/s target) spent
+  ~660 ms in six `pool.acquire` spans before its transaction and 244 ms in `GetEventForUpdate`:
+  at that rate the 25-connection pool per replica, not only the event lock, is where a booking
+  waits (proposal in STATE.md).
+- Default profile: no exporter, 0 export errors; with the endpoint: 0 export errors.
+- Overhead, tracing off then on back to back in one lock hold (Jaeger on the same laptop, bounded
+  to 2,000 traces; one run per cell):
+
+| Bench | Off | On |
+|---|---|---|
+| Reads 1,000/s, 30 s | p50 3.70 ms, p99 11.56 ms, 0 failed, 118 dropped | p50 4.43 ms, p99 19.41 ms, 0 failed, 77 dropped |
+| Bookings 200/s | p50 15.3 ms, p99 249.2 ms | p50 14.1 ms, p99 27.8 ms |
+| Bookings 400/s | p50 17.5 ms, p99 106.0 ms | p50 17.9 ms, p99 36.2 ms |
+| Bookings 800/s target | 754.0/s, p50 325.2 ms, p99 641.1 ms | 688.9/s, p50 523.5 ms, p99 755.0 ms |
+
+  Reads pay about 0.7 ms at the median and 8 ms at p99; the booking rows below saturation move
+  both ways (the laptop was shared, the off run's 200/s p99 is an outlier), and at the 800/s
+  target, already past the pool, tracing costs about 9 % of the achieved rate. An earlier run
+  (Jaeger unbounded, 256 MiB) gave reads p99 6.69 ms off and 32.4 ms on. Kept (ADR 0009): it
+  costs nothing unless an endpoint is set, and it found the pool wait above; under load it can be
+  sampled with the standard `OTEL_TRACES_SAMPLER=parentbased_traceidratio` (not measured here).
+- Jaeger: in the first run it was gone by the end of the booking bench (25 failed exports per
+  replica; the container was removed before its exit state was read) with its default
+  100,000-trace memory store and a 256 MiB limit. Now `max_traces=2000` and 512 MiB: peak
+  331 MB after the bench and the trace query, no OOM kill, 0 failed exports (E032).
+
 ## Teardown
 
 `docker compose --profile full --profile postgres-wiring -f compose.yaml -f compose.lite.yaml -f compose.test.yaml down -v`,
 Trivy cache volume and local images removed; `docker ps -a` and `docker volume ls` empty. Peak system
 RAM during the phase 70.4 %; largest container ZAP 1,045 MiB.
+
+Wave 3: `docker compose -f compose.yaml -f compose.test.yaml --profile full down -v` after each run;
+the wave 2 A/B stack (Caddy, trixie) down with `-v`; this repo's images (`aforo-l04:*` and the five
+derived `aforo-l04-*:local`) and the old Caddy, Redis and Python base images removed; no container,
+volume or network of the project left. The PostgreSQL trixie and Jaeger 2.11 base images stay: other
+repos' stacks use them. Trivy used the shared `trivy-shared-cache` volume only.

@@ -1,5 +1,6 @@
 """Go tests on PostgreSQL (ADR 0007): the `docker`-tagged adapter tests and the whole suite with
-AFORO_TEST_DB_URL, against a throwaway PostgreSQL 18 container (pinned image, 512 MiB, own label).
+AFORO_TEST_DB_URL, against a throwaway PostgreSQL 18 container (the compose stack's image,
+deploy/postgres: official 18.7 Alpine pinned by digest; 512 MiB, own label).
 
 Usage: python scripts/gotest_pg.py   (needs Docker; `make test-pg`)
 
@@ -22,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from tools import env as tool_env  # noqa: E402
 
-IMAGE = "postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+IMAGE = "aforo-l04-postgres:local"  # built from deploy/postgres when missing (ADR 0010)
 
 
 def docker(*args: str, check: bool = True) -> str:
@@ -37,6 +38,10 @@ def main() -> int:
     if not shutil.which("docker"):
         print("test-pg: docker not found")
         return 2
+    if subprocess.run([shutil.which("docker") or "docker", "image", "inspect", IMAGE],
+                      capture_output=True, check=False).returncode != 0:
+        print(f"test-pg: building {IMAGE} from deploy/postgres")
+        docker("build", "-q", "-t", IMAGE, str(ROOT / "deploy" / "postgres"))
     password = secrets.token_urlsafe(18)
     name = f"l04-pgci-{os.getpid()}"
     env = tool_env()
@@ -63,6 +68,7 @@ def main() -> int:
         port = docker("port", name, "5432/tcp").splitlines()[0].rsplit(":", 1)[1]
         env["AFORO_TEST_DB_URL"] = f"postgres://aforo:{password}@127.0.0.1:{port}/aforo?sslmode=disable"
         env["TESTCONTAINERS_RYUK_DISABLED"] = "true"
+        env["AFORO_TEST_PG_IMAGE"] = IMAGE
         steps = [
             ("docker-tagged adapter tests", ["go", "test", "-count=1", "-tags", "docker", "./internal/store/pg/"]),
             ("suite on PostgreSQL", ["go", "test", "-count=1", "-p", "1", "./..."]),

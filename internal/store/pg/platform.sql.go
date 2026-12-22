@@ -213,22 +213,33 @@ func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshToken
 	return err
 }
 
-const listAudit = `-- name: ListAudit :many
+const listAuditPage = `-- name: ListAuditPage :many
 SELECT seq, id, org_id, at, actor_id, action, resource_type, resource_id, patch, trace_id FROM audit_entries
 WHERE org_id = $1
   AND ($2::text IS NULL OR resource_type = $2)
   AND ($3::uuid IS NULL OR resource_id = $3::uuid)
+  AND seq < $4::bigint
 ORDER BY seq DESC
+LIMIT $5
 `
 
-type ListAuditParams struct {
+type ListAuditPageParams struct {
 	OrgID        string
 	ResourceType pgtype.Text
 	ResourceID   *string
+	BeforeSeq    int64
+	MaxRows      int32
 }
 
-func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditEntry, error) {
-	rows, err := q.db.Query(ctx, listAudit, arg.OrgID, arg.ResourceType, arg.ResourceID)
+// Keyset page (ADR 0011): newest first, the entries before before_seq, at most max_rows.
+func (q *Queries) ListAuditPage(ctx context.Context, arg ListAuditPageParams) ([]AuditEntry, error) {
+	rows, err := q.db.Query(ctx, listAuditPage,
+		arg.OrgID,
+		arg.ResourceType,
+		arg.ResourceID,
+		arg.BeforeSeq,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 # ADR-0008: Bookings lock their event, not their organization
 
 - Status: accepted
+- Amended by: ADR-0010 (the edge is HAProxy; the wave 3 booking bench also measures the SKIP LOCKED lease, 2026-12-22)
 - Date: 2026-12-21
 - Deciders: L04 principal engineer (agent), wave 2 follow-up from the coordinator
 - Amends: ADR-0007 (concurrency on PostgreSQL)

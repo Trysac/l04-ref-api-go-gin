@@ -5,6 +5,7 @@ package pg
 
 import (
 	"context"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -17,13 +18,21 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// PostgresImage is the official image pinned by tag and digest (docs/docker-phase.md).
-const PostgresImage = "postgres:18.7-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+// PostgresImage is the official image pinned by tag and digest (docs/docker-phase.md); make test-pg
+// passes the compose stack's image (deploy/postgres, ADR 0010) in AFORO_TEST_PG_IMAGE.
+const PostgresImage = "postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
+
+func image() string {
+	if v := os.Getenv("AFORO_TEST_PG_IMAGE"); v != "" {
+		return v
+	}
+	return PostgresImage
+}
 
 func start(t *testing.T) *Store {
 	t.Helper()
 	ctx := context.Background()
-	c, err := tcpg.Run(ctx, PostgresImage, tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
+	c, err := tcpg.Run(ctx, image(), tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
 		tcpg.WithPassword("aforo"), testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")),
 		// every container gets a memory limit (docker phase rule); compose gives PostgreSQL 512 MiB
 		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) { hc.Memory = 512 << 20 }))
@@ -121,4 +130,40 @@ func TestSkipLockedClaim(t *testing.T) {
 		require.Equal(t, 1, n, id)
 	}
 	require.Len(t, seen, 20)
+}
+
+// LeaseDelivery skips a delivery whose row another transaction holds (the other replica leasing
+// it, or an attempt being recorded) instead of queueing on the row lock: under the booking bench it
+// was the most frequent lock wait (ADR 0008). The plain UPDATE it replaces waits until the holder ends.
+func TestLeaseSkipsALockedDelivery(t *testing.T) {
+	st := start(t)
+	ctx := context.Background()
+	id, now := uuid.NewString(), time.Now()
+	_, err := st.Pool.Exec(ctx, `INSERT INTO webhook_deliveries (id,webhook_id,org_id,event_type,payload_id,resource_id,body,trace_id,status,due_unix_ms,created_at)
+		VALUES ($1,$2,$3,'event.updated',$4,$5,'{}','t','pending',$6,$7)`,
+		id, uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), now.UnixMilli(), now)
+	require.NoError(t, err)
+	holder, err := st.Pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = holder.Exec(ctx, `SELECT id FROM webhook_deliveries WHERE id = $1 FOR UPDATE`, id)
+	require.NoError(t, err)
+
+	params := LeaseDeliveryParams{LeaseUntil: now.Add(time.Minute).UnixMilli(), ID: id, NowMs: now.UnixMilli() + 1}
+	started := time.Now()
+	err = st.Write(ctx, func(q *Queries) error {
+		if _, err := st.Pool.Exec(ctx, `SELECT 1`); err != nil { // the pool still serves others
+			return err
+		}
+		_, err := q.LeaseDelivery(ctx, params)
+		return err
+	})
+	require.True(t, IsNoRows(err), "a locked delivery is not leased: %v", err)
+	require.Less(t, time.Since(started), time.Second, "the lease must not wait for the row lock")
+
+	require.NoError(t, holder.Rollback(ctx))
+	got, err := st.Q.LeaseDelivery(ctx, params)
+	require.NoError(t, err)
+	require.Equal(t, id, got)
+	_, err = st.Q.LeaseDelivery(ctx, params) // leased now: a second lease finds nothing
+	require.True(t, IsNoRows(err))
 }

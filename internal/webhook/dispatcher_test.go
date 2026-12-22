@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -234,4 +235,36 @@ func TestFairAcrossOrganizations(t *testing.T) {
 	}
 	require.Equal(t, []string{"a1", "b1", "c1", "a2"}, ids)
 	require.Empty(t, fair(nil, 4))
+}
+
+// Outside test mode the dialer refuses a non-global address even after the URL check passed, so
+// a name that resolves to a public address at check time and to loopback or a private range at
+// connect time (DNS rebinding) is never reached (security review S7). Test mode dials anything.
+func TestDialerRefusesNonGlobalAddresses(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = ln.Close() }()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	dial := func(testMode bool, addr string) error {
+		d := New(&Dispatcher{TestMode: testMode})
+		c, err := d.client.Transport.(*http.Transport).DialContext(context.Background(), "tcp", addr)
+		if err == nil {
+			_ = c.Close()
+		}
+		return err
+	}
+	for _, addr := range []string{ln.Addr().String(), "10.0.0.1:443", "192.168.1.1:443", "[::1]:443", "169.254.169.254:80"} {
+		err := dial(false, addr)
+		require.Error(t, err, addr)
+		require.Contains(t, err.Error(), "non-global", addr)
+	}
+	require.NoError(t, dial(true, ln.Addr().String()))
 }

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo)
 
@@ -58,9 +59,10 @@ func (s *Store) Engine() string {
 }
 
 // OpenPostgres connects to PostgreSQL, applies the migrations under an advisory lock and returns
-// the store (ADR 0007). The password comes apart from the URL (AFORO_DB_PASSWORD_FILE).
-func OpenPostgres(ctx context.Context, url, password string) (*Store, error) {
-	p, err := pg.OpenWithPassword(ctx, url, password)
+// the store (ADR 0007). The password comes apart from the URL (AFORO_DB_PASSWORD_FILE); a tracer,
+// when given, records a span per statement (ADR 0009).
+func OpenPostgres(ctx context.Context, url, password string, tracer ...pgx.QueryTracer) (*Store, error) {
+	p, err := pg.OpenWithPassword(ctx, url, password, tracer...)
 	if err != nil {
 		return nil, err
 	}

@@ -49,3 +49,13 @@ FROM bookings;
 SELECT CAST(COALESCE(SUM(CASE WHEN status IN ('confirmed', 'checked_in') THEN seats END), 0) AS INTEGER) AS seats_taken,
        CAST(COALESCE(SUM(CASE WHEN status = 'waitlisted' THEN seats END), 0) AS INTEGER) AS waitlist_taken
 FROM bookings WHERE event_id = @event_id;
+
+-- name: ListEventBookingsPage :many
+-- Keyset page (ADR 0011): the rows after (after_created_at, after_seq) in list order, at most
+-- max_rows; served by bookings_event when filtered by status.
+SELECT * FROM bookings
+WHERE event_id = @event_id
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+  AND (created_at, seq) > (@after_created_at::timestamptz, @after_seq::bigint)
+ORDER BY created_at, seq
+LIMIT @max_rows;

@@ -29,13 +29,6 @@ VALUES (@user_id, @idem_key, @body_hash, @status, @response_body, @content_langu
 INSERT INTO audit_entries (id, org_id, at, actor_id, action, resource_type, resource_id, patch, trace_id)
 VALUES (@id, @org_id, @at, @actor_id, @action, @resource_type, @resource_id, @patch, @trace_id);
 
--- name: ListAudit :many
-SELECT * FROM audit_entries
-WHERE org_id = @org_id
-  AND (CAST(sqlc.narg(resource_type) AS TEXT) IS NULL OR resource_type = sqlc.narg(resource_type))
-  AND (CAST(sqlc.narg(resource_id) AS TEXT) IS NULL OR resource_id = sqlc.narg(resource_id))
-ORDER BY seq DESC;
-
 -- name: InsertCalendarToken :exec
 INSERT INTO calendar_tokens (id, org_id, created_at) VALUES (@id, @org_id, @created_at);
 
@@ -50,3 +43,13 @@ DELETE FROM idempotency_records WHERE expires_at <= @now;
 
 -- name: PurgeRefreshTokens :exec
 DELETE FROM refresh_tokens WHERE expires_at <= @now;
+
+-- name: ListAuditPage :many
+-- Keyset page (ADR 0011): newest first, the entries before before_seq, at most max_rows.
+SELECT * FROM audit_entries
+WHERE org_id = @org_id
+  AND (CAST(sqlc.narg(resource_type) AS TEXT) IS NULL OR resource_type = sqlc.narg(resource_type))
+  AND (CAST(sqlc.narg(resource_id) AS TEXT) IS NULL OR resource_id = sqlc.narg(resource_id))
+  AND seq < @before_seq
+ORDER BY seq DESC
+LIMIT @max_rows;

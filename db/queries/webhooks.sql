@@ -26,9 +26,6 @@ VALUES (@id, @webhook_id, @org_id, @event_type, @payload_id, @resource_id, @body
 -- name: GetDelivery :one
 SELECT * FROM webhook_deliveries WHERE id = @id;
 
--- name: ListDeliveries :many
-SELECT * FROM webhook_deliveries WHERE webhook_id = @webhook_id ORDER BY seq DESC;
-
 -- name: DueDeliveries :many
 -- Heads of each (subscription, resource) queue that are due and not leased: deliveries of one
 -- resource keep commit order (spec section 3.6, issue #14); different resources run in parallel.
@@ -69,3 +66,9 @@ UPDATE webhook_deliveries SET redeliver_requested = 1 WHERE id = @id;
 
 -- name: CountPendingDeliveries :one
 SELECT COUNT(*) FROM webhook_deliveries WHERE status = 'pending';
+
+-- name: ListDeliveriesPage :many
+-- Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+SELECT * FROM webhook_deliveries WHERE webhook_id = @webhook_id AND seq < @before_seq
+ORDER BY seq DESC
+LIMIT @max_rows;

@@ -279,12 +279,21 @@ func (q *Queries) LeaseDelivery(ctx context.Context, arg LeaseDeliveryParams) (s
 	return id, err
 }
 
-const listDeliveries = `-- name: ListDeliveries :many
-SELECT seq, id, webhook_id, org_id, event_type, payload_id, resource_id, body, trace_id, status, attempts, response_status, last_attempt_at, next_attempt_at, due_unix_ms, lease_until_unix_ms, redeliver_requested, created_at FROM webhook_deliveries WHERE webhook_id = ?1 ORDER BY seq DESC
+const listDeliveriesPage = `-- name: ListDeliveriesPage :many
+SELECT seq, id, webhook_id, org_id, event_type, payload_id, resource_id, body, trace_id, status, attempts, response_status, last_attempt_at, next_attempt_at, due_unix_ms, lease_until_unix_ms, redeliver_requested, created_at FROM webhook_deliveries WHERE webhook_id = ?1 AND seq < ?2
+ORDER BY seq DESC
+LIMIT ?3
 `
 
-func (q *Queries) ListDeliveries(ctx context.Context, webhookID string) ([]WebhookDelivery, error) {
-	rows, err := q.db.QueryContext(ctx, listDeliveries, webhookID)
+type ListDeliveriesPageParams struct {
+	WebhookID string
+	BeforeSeq int64
+	MaxRows   int64
+}
+
+// Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+func (q *Queries) ListDeliveriesPage(ctx context.Context, arg ListDeliveriesPageParams) ([]WebhookDelivery, error) {
+	rows, err := q.db.QueryContext(ctx, listDeliveriesPage, arg.WebhookID, arg.BeforeSeq, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

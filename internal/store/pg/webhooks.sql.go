@@ -355,7 +355,9 @@ func (q *Queries) GetWebhook(ctx context.Context, id string) (WebhookSubscriptio
 
 const leaseDelivery = `-- name: LeaseDelivery :one
 UPDATE webhook_deliveries SET lease_until_unix_ms = $1
-WHERE id = $2 AND status = 'pending' AND lease_until_unix_ms < $3
+WHERE id = (SELECT x.id FROM webhook_deliveries x
+            WHERE x.id = $2 AND x.status = 'pending' AND x.lease_until_unix_ms < $3
+            FOR UPDATE SKIP LOCKED)
 RETURNING id
 `
 
@@ -365,6 +367,9 @@ type LeaseDeliveryParams struct {
 	NowMs      int64
 }
 
+// The row is taken with SKIP LOCKED: when the other replica's worker is leasing it, or an attempt
+// is being recorded, this one moves on instead of queueing on the row lock (it was the most frequent
+// lock wait under the booking bench at 200-400/s, ADR 0008). No row means "not yours", as before.
 func (q *Queries) LeaseDelivery(ctx context.Context, arg LeaseDeliveryParams) (string, error) {
 	row := q.db.QueryRow(ctx, leaseDelivery, arg.LeaseUntil, arg.ID, arg.NowMs)
 	var id string
@@ -372,12 +377,21 @@ func (q *Queries) LeaseDelivery(ctx context.Context, arg LeaseDeliveryParams) (s
 	return id, err
 }
 
-const listDeliveries = `-- name: ListDeliveries :many
-SELECT seq, id, webhook_id, org_id, event_type, payload_id, resource_id, body, trace_id, status, attempts, response_status, last_attempt_at, next_attempt_at, due_unix_ms, lease_until_unix_ms, redeliver_requested, created_at FROM webhook_deliveries WHERE webhook_id = $1 ORDER BY seq DESC
+const listDeliveriesPage = `-- name: ListDeliveriesPage :many
+SELECT seq, id, webhook_id, org_id, event_type, payload_id, resource_id, body, trace_id, status, attempts, response_status, last_attempt_at, next_attempt_at, due_unix_ms, lease_until_unix_ms, redeliver_requested, created_at FROM webhook_deliveries WHERE webhook_id = $1 AND seq < $2::bigint
+ORDER BY seq DESC
+LIMIT $3
 `
 
-func (q *Queries) ListDeliveries(ctx context.Context, webhookID string) ([]WebhookDelivery, error) {
-	rows, err := q.db.Query(ctx, listDeliveries, webhookID)
+type ListDeliveriesPageParams struct {
+	WebhookID string
+	BeforeSeq int64
+	MaxRows   int32
+}
+
+// Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+func (q *Queries) ListDeliveriesPage(ctx context.Context, arg ListDeliveriesPageParams) ([]WebhookDelivery, error) {
+	rows, err := q.db.Query(ctx, listDeliveriesPage, arg.WebhookID, arg.BeforeSeq, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

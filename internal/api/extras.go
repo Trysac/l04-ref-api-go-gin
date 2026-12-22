@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"math"
 
 	"github.com/Trysac/l04-ref-api-go-gin/internal/domain"
 	"github.com/Trysac/l04-ref-api-go-gin/internal/security"
@@ -270,13 +271,12 @@ func listDeliveries(s *Server, r *req) (*reply, error) {
 	if err := requireRole(me, ownerRole); err != nil {
 		return nil, err
 	}
-	ds, err := q.ListDeliveries(r.ctx(), w.ID)
-	if err != nil {
-		return nil, err
-	}
-	p, err := page(s, r, "deliveries:"+w.ID, ds, func(xs []db.WebhookDelivery) ([]map[string]any, error) {
-		return mapsOf(xs, deliveryWire)
-	})
+	p, err := keyPage(s, r, "deliveries:"+w.ID, pageKey{Q: math.MaxInt64},
+		func(before pageKey, n int64) ([]db.WebhookDelivery, error) {
+			return q.ListDeliveriesPage(r.ctx(), db.ListDeliveriesPageParams{WebhookID: w.ID, BeforeSeq: before.Q, MaxRows: n})
+		},
+		func(d db.WebhookDelivery) pageKey { return pageKey{Q: d.Seq} },
+		func(xs []db.WebhookDelivery) ([]map[string]any, error) { return mapsOf(xs, deliveryWire) })
 	if err != nil {
 		return nil, err
 	}
@@ -342,17 +342,17 @@ func listAudit(s *Server, r *req) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := q.ListAudit(r.ctx(), db.ListAuditParams{
-		OrgID:        me.OrgID,
-		ResourceType: sql.NullString{String: rtype, Valid: hasType},
-		ResourceID:   sql.NullString{String: rid, Valid: hasID},
-	})
-	if err != nil {
-		return nil, err
-	}
-	p, err := page(s, r, "audit:"+me.OrgID, entries, func(xs []db.AuditEntry) ([]map[string]any, error) {
-		return mapsOf(xs, auditWire)
-	})
+	p, err := keyPage(s, r, "audit:"+me.OrgID, pageKey{Q: math.MaxInt64},
+		func(before pageKey, n int64) ([]db.AuditEntry, error) {
+			return q.ListAuditPage(r.ctx(), db.ListAuditPageParams{
+				OrgID:        me.OrgID,
+				ResourceType: sql.NullString{String: rtype, Valid: hasType},
+				ResourceID:   sql.NullString{String: rid, Valid: hasID},
+				BeforeSeq:    before.Q, MaxRows: n,
+			})
+		},
+		func(a db.AuditEntry) pageKey { return pageKey{Q: a.Seq} },
+		func(xs []db.AuditEntry) ([]map[string]any, error) { return mapsOf(xs, auditWire) })
 	if err != nil {
 		return nil, err
 	}

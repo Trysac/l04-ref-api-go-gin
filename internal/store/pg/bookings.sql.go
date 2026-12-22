@@ -174,6 +174,63 @@ func (q *Queries) ListEventBookings(ctx context.Context, eventID string) ([]Book
 	return items, nil
 }
 
+const listEventBookingsPage = `-- name: ListEventBookingsPage :many
+SELECT seq, id, org_id, event_id, user_id, seats, status, created_at, updated_at, cancelled_at, checked_in_at FROM bookings
+WHERE event_id = $1
+  AND ($2::text IS NULL OR status = $2)
+  AND (created_at, seq) > ($3::timestamptz, $4::bigint)
+ORDER BY created_at, seq
+LIMIT $5
+`
+
+type ListEventBookingsPageParams struct {
+	EventID        string
+	Status         pgtype.Text
+	AfterCreatedAt pgtype.Timestamptz
+	AfterSeq       int64
+	MaxRows        int32
+}
+
+// Keyset page (ADR 0011): the rows after (after_created_at, after_seq) in list order, at most
+// max_rows; served by bookings_event when filtered by status.
+func (q *Queries) ListEventBookingsPage(ctx context.Context, arg ListEventBookingsPageParams) ([]Booking, error) {
+	rows, err := q.db.Query(ctx, listEventBookingsPage,
+		arg.EventID,
+		arg.Status,
+		arg.AfterCreatedAt,
+		arg.AfterSeq,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Booking{}
+	for rows.Next() {
+		var i Booking
+		if err := rows.Scan(
+			&i.Seq,
+			&i.ID,
+			&i.OrgID,
+			&i.EventID,
+			&i.UserID,
+			&i.Seats,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CancelledAt,
+			&i.CheckedInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserBookings = `-- name: ListUserBookings :many
 SELECT seq, id, org_id, event_id, user_id, seats, status, created_at, updated_at, cancelled_at, checked_in_at FROM bookings WHERE org_id = $1 AND user_id = $2
 ORDER BY created_at DESC, seq DESC

@@ -1,6 +1,7 @@
 # ADR-0005: Toolchain versions, operations defaults and what waits for the docker phase
 
 - Status: accepted
+- Amended by: ADR-0010 (HAProxy edge instead of Caddy; Alpine-based derived images; distroless Debian 13, 2026-12-22)
 - Date: 2026-11-21
 - Deciders: L04 principal engineer (agent)
 - Tags: revisable-por-miguel

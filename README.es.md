@@ -52,7 +52,7 @@ flowchart LR
 ```
 
 El diseño de producción es PostgreSQL 18 (`db/postgres/schema.sql`), Redis 8 y dos réplicas detrás
-de Caddy (`compose.yaml`) con imagen distroless (`Dockerfile`).
+de un edge HAProxy (`compose.yaml`, ADR 0010) con imagen distroless (`Dockerfile`).
 
 ## Estrategia de concurrencia
 

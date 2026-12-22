@@ -377,9 +377,9 @@ func (p Port) LeaseDelivery(ctx context.Context, a1 db.LeaseDeliveryParams) (str
 	return r, nil
 }
 
-// ListAudit implements db.Querier.
-func (p Port) ListAudit(ctx context.Context, a1 db.ListAuditParams) ([]db.AuditEntry, error) {
-	r, err := p.q.ListAudit(ctx, toPGListAuditParams(a1))
+// ListAuditPage implements db.Querier.
+func (p Port) ListAuditPage(ctx context.Context, a1 db.ListAuditPageParams) ([]db.AuditEntry, error) {
+	r, err := p.q.ListAuditPage(ctx, toPGListAuditPageParams(a1))
 	if err != nil {
 		var zero []db.AuditEntry
 		return zero, portErr(err)
@@ -387,9 +387,9 @@ func (p Port) ListAudit(ctx context.Context, a1 db.ListAuditParams) ([]db.AuditE
 	return mapSlice(r, fromPGAuditEntry), nil
 }
 
-// ListDeliveries implements db.Querier.
-func (p Port) ListDeliveries(ctx context.Context, a1 string) ([]db.WebhookDelivery, error) {
-	r, err := p.q.ListDeliveries(ctx, a1)
+// ListDeliveriesPage implements db.Querier.
+func (p Port) ListDeliveriesPage(ctx context.Context, a1 db.ListDeliveriesPageParams) ([]db.WebhookDelivery, error) {
+	r, err := p.q.ListDeliveriesPage(ctx, toPGListDeliveriesPageParams(a1))
 	if err != nil {
 		var zero []db.WebhookDelivery
 		return zero, portErr(err)
@@ -400,6 +400,16 @@ func (p Port) ListDeliveries(ctx context.Context, a1 string) ([]db.WebhookDelive
 // ListEventBookings implements db.Querier.
 func (p Port) ListEventBookings(ctx context.Context, a1 string) ([]db.Booking, error) {
 	r, err := p.q.ListEventBookings(ctx, a1)
+	if err != nil {
+		var zero []db.Booking
+		return zero, portErr(err)
+	}
+	return mapSlice(r, fromPGBooking), nil
+}
+
+// ListEventBookingsPage implements db.Querier.
+func (p Port) ListEventBookingsPage(ctx context.Context, a1 db.ListEventBookingsPageParams) ([]db.Booking, error) {
+	r, err := p.q.ListEventBookingsPage(ctx, toPGListEventBookingsPageParams(a1))
 	if err != nil {
 		var zero []db.Booking
 		return zero, portErr(err)
@@ -1119,11 +1129,31 @@ func toPGLeaseDeliveryParams(x db.LeaseDeliveryParams) LeaseDeliveryParams {
 	}
 }
 
-func toPGListAuditParams(x db.ListAuditParams) ListAuditParams {
-	return ListAuditParams{
+func toPGListAuditPageParams(x db.ListAuditPageParams) ListAuditPageParams {
+	return ListAuditPageParams{
 		OrgID:        x.OrgID,
 		ResourceType: textOf(x.ResourceType),
 		ResourceID:   ptrOf(x.ResourceID),
+		BeforeSeq:    x.BeforeSeq,
+		MaxRows:      i32(x.MaxRows),
+	}
+}
+
+func toPGListDeliveriesPageParams(x db.ListDeliveriesPageParams) ListDeliveriesPageParams {
+	return ListDeliveriesPageParams{
+		WebhookID: x.WebhookID,
+		BeforeSeq: x.BeforeSeq,
+		MaxRows:   i32(x.MaxRows),
+	}
+}
+
+func toPGListEventBookingsPageParams(x db.ListEventBookingsPageParams) ListEventBookingsPageParams {
+	return ListEventBookingsPageParams{
+		EventID:        x.EventID,
+		Status:         textOf(x.Status),
+		AfterCreatedAt: tsOf(x.AfterCreatedAt),
+		AfterSeq:       x.AfterSeq,
+		MaxRows:        i32(x.MaxRows),
 	}
 }
 

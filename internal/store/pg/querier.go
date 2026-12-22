@@ -74,10 +74,18 @@ type Querier interface {
 	InsertCalendarToken(ctx context.Context, arg InsertCalendarTokenParams) error
 	InsertIdempotency(ctx context.Context, arg InsertIdempotencyParams) error
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
+	// The row is taken with SKIP LOCKED: when the other replica's worker is leasing it, or an attempt
+	// is being recorded, this one moves on instead of queueing on the row lock (it was the most frequent
+	// lock wait under the booking bench at 200-400/s, ADR 0008). No row means "not yours", as before.
 	LeaseDelivery(ctx context.Context, arg LeaseDeliveryParams) (string, error)
-	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditEntry, error)
-	ListDeliveries(ctx context.Context, webhookID string) ([]WebhookDelivery, error)
+	// Keyset page (ADR 0011): newest first, the entries before before_seq, at most max_rows.
+	ListAuditPage(ctx context.Context, arg ListAuditPageParams) ([]AuditEntry, error)
+	// Keyset page (ADR 0011): newest first, the deliveries before before_seq, at most max_rows.
+	ListDeliveriesPage(ctx context.Context, arg ListDeliveriesPageParams) ([]WebhookDelivery, error)
 	ListEventBookings(ctx context.Context, eventID string) ([]Booking, error)
+	// Keyset page (ADR 0011): the rows after (after_created_at, after_seq) in list order, at most
+	// max_rows; served by bookings_event when filtered by status.
+	ListEventBookingsPage(ctx context.Context, arg ListEventBookingsPageParams) ([]Booking, error)
 	ListMembers(ctx context.Context, orgID string) ([]ListMembersRow, error)
 	ListMyInvitations(ctx context.Context, arg ListMyInvitationsParams) ([]ListMyInvitationsRow, error)
 	ListOrgEvents(ctx context.Context, orgID string) ([]Event, error)

@@ -28,7 +28,7 @@ type Settings struct {
 	PprofAddr       string // AFORO_PPROF_ADDR (loopback only)
 	ClockFixed      *time.Time
 	TrustedProxies  map[string]bool // AFORO_TRUSTED_PROXIES (exact IPs, comma-separated)
-	OTLPEndpoint    string          // OTEL_EXPORTER_OTLP_ENDPOINT; empty = no exporter
+	OTLPEndpoint    string          // OTEL_EXPORTER_OTLP_(TRACES_)ENDPOINT; empty = no exporter (ADR 0009)
 	ShutdownTimeout time.Duration
 }
 
@@ -40,7 +40,7 @@ func FromEnv() (Settings, error) {
 		Port:            env("AFORO_PORT", "8080"),
 		RedisURL:        os.Getenv("AFORO_REDIS_URL"),
 		JWTKeyFile:      os.Getenv("AFORO_JWT_PRIVATE_KEY_FILE"),
-		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		OTLPEndpoint:    otlpEndpoint(),
 		TrustedProxies:  map[string]bool{},
 		ShutdownTimeout: 15 * time.Second,
 	}
@@ -182,4 +182,17 @@ func (s Settings) Clock() Clock {
 		return FixedClock{T: *s.ClockFixed}
 	}
 	return SystemClock{}
+}
+
+// otlpEndpoint is where traces go: the traces-specific variable first, then the generic one (the
+// precedence of the OpenTelemetry SDK), and nowhere when OTEL_TRACES_EXPORTER is "none" or no
+// endpoint is set.
+func otlpEndpoint() string {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_TRACES_EXPORTER")), "none") {
+		return ""
+	}
+	if e := strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")); e != "" {
+		return e
+	}
+	return strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 }

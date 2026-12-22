@@ -1,4 +1,4 @@
-// Docker phase D6: read path through Caddy (docs/docker-phase.md). Constant arrival rate per stage;
+// Docker phase D6: read path through the edge (docs/docker-phase.md). Constant arrival rate per stage;
 // the run reports p99 per rate so the highest rate with p99 < 250 ms can be read off.
 // One token hits the per-user quota (120/min, RateLimit-Policy), so most answers are 429: the run
 // measures the whole request path including the Redis rate-limit round trip; 200 and 429 are both
@@ -13,7 +13,7 @@ import { check } from "k6";
 import exec from "k6/execution";
 
 const RATE = Number(__ENV.RATE || 200);
-const BASE = __ENV.BASE || "http://caddy:8080";
+const BASE = __ENV.BASE || "http://edge:8080";
 const POOL = __ENV.TOKENS_FILE ? open(__ENV.TOKENS_FILE).split(/\r?\n/).filter((t) => t) : [__ENV.TOKEN];
 const EXPECTED = __ENV.TOKENS_FILE ? [200] : [200, 429];
 const params = (i) => ({
