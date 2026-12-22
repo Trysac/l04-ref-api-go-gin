@@ -1039,6 +1039,7 @@ func toPGDeleteIdempotencyParams(x db.DeleteIdempotencyParams) DeleteIdempotency
 	return DeleteIdempotencyParams{
 		UserID:  x.UserID,
 		IdemKey: x.IdemKey,
+		Now:     tsOf(x.Now),
 	}
 }
 

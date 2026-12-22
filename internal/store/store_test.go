@@ -163,3 +163,26 @@ func TestKeepIsRecognised(t *testing.T) {
 	require.False(t, isKeep(inner))
 	require.ErrorIs(t, k, inner)
 }
+
+// DeleteIdempotency replaces only an expired record (E033): an unexpired one was committed by a
+// concurrent request with the same key, so the following insert must fail on the unique key
+// instead of the request booking a second time.
+func TestDeleteIdempotencyKeepsAnUnexpiredRecord(t *testing.T) {
+	st, _ := open(t)
+	ctx := context.Background()
+	rec := db.InsertIdempotencyParams{UserID: "u", IdemKey: "k", BodyHash: "x", Status: 201, ResponseBody: []byte("{}"),
+		ExpiresAt: "2027-03-02T12:00:00.000000Z"}
+	require.NoError(t, st.Write(ctx, func(q Queries) error { return q.InsertIdempotency(ctx, rec) }))
+	del := func(now string) error {
+		return st.Write(ctx, func(q Queries) error {
+			return q.DeleteIdempotency(ctx, db.DeleteIdempotencyParams{UserID: "u", IdemKey: "k", Now: now})
+		})
+	}
+	require.NoError(t, del("2027-03-01T12:00:00.000000Z"))
+	_, err := st.R.GetIdempotency(ctx, db.GetIdempotencyParams{UserID: "u", IdemKey: "k"})
+	require.NoError(t, err, "unexpired: kept")
+	require.Error(t, st.Write(ctx, func(q Queries) error { return q.InsertIdempotency(ctx, rec) }), "the second insert hits the unique key")
+	require.NoError(t, del("2027-03-02T12:00:00.000000Z"))
+	_, err = st.R.GetIdempotency(ctx, db.GetIdempotencyParams{UserID: "u", IdemKey: "k"})
+	require.ErrorIs(t, err, sql.ErrNoRows, "expired: replaced")
+}

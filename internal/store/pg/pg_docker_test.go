@@ -31,6 +31,15 @@ func image() string {
 
 func start(t *testing.T) *Store {
 	t.Helper()
+	st, err := Open(context.Background(), startURL(t))
+	require.NoError(t, err)
+	t.Cleanup(st.Close)
+	return st
+}
+
+// startURL starts a throwaway PostgreSQL and returns its URL.
+func startURL(t *testing.T) string {
+	t.Helper()
 	ctx := context.Background()
 	c, err := tcpg.Run(ctx, image(), tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
 		tcpg.WithPassword("aforo"), testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")),
@@ -40,10 +49,21 @@ func start(t *testing.T) *Store {
 	t.Cleanup(func() { _ = c.Terminate(ctx) })
 	url, err := c.ConnectionString(ctx, "sslmode=disable")
 	require.NoError(t, err)
-	st, err := Open(ctx, url)
+	return url
+}
+
+// The pool has PoolSize connections unless the URL sets pool_max_conns (ADR 0012).
+func TestPoolSizeFromURL(t *testing.T) {
+	url := startURL(t)
+	ctx := context.Background()
+	def, err := Open(ctx, url)
 	require.NoError(t, err)
-	t.Cleanup(st.Close)
-	return st
+	defer def.Close()
+	require.EqualValues(t, PoolSize, def.Pool.Config().MaxConns)
+	sized, err := Open(ctx, url+"&pool_max_conns=7")
+	require.NoError(t, err)
+	defer sized.Close()
+	require.EqualValues(t, 7, sized.Pool.Config().MaxConns)
 }
 
 // The conditional UPDATE under 300 concurrent transactions on PostgreSQL (ADR 0001).

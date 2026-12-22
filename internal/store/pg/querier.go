@@ -31,6 +31,8 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateVenue(ctx context.Context, arg CreateVenueParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
+	// Only an expired record is replaced (E033): an unexpired one belongs to a concurrent request
+	// with the same key that committed first, and the insert must then fail on the unique key.
 	DeleteIdempotency(ctx context.Context, arg DeleteIdempotencyParams) error
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) error
 	DeleteWebhook(ctx context.Context, id string) error

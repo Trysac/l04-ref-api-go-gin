@@ -17,7 +17,9 @@ SELECT EXISTS (SELECT 1 FROM revoked_families WHERE family_id = @family_id) AS r
 SELECT * FROM idempotency_records WHERE user_id = @user_id AND idem_key = @idem_key;
 
 -- name: DeleteIdempotency :exec
-DELETE FROM idempotency_records WHERE user_id = @user_id AND idem_key = @idem_key;
+-- Only an expired record is replaced (E033): an unexpired one belongs to a concurrent request
+-- with the same key that committed first, and the insert must then fail on the unique key.
+DELETE FROM idempotency_records WHERE user_id = @user_id AND idem_key = @idem_key AND expires_at <= @now;
 
 -- name: InsertIdempotency :exec
 INSERT INTO idempotency_records (user_id, idem_key, body_hash, status, response_body,

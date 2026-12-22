@@ -169,7 +169,7 @@ func createBooking(s *Server, r *req) (*reply, error) {
 		if lang := rep.headers["Content-Language"]; lang != "" {
 			rec.ContentLanguage = sql.NullString{String: lang, Valid: true}
 		}
-		if err := q.DeleteIdempotency(ctx, db.DeleteIdempotencyParams{UserID: me.UserID, IdemKey: key}); err != nil {
+		if err := q.DeleteIdempotency(ctx, db.DeleteIdempotencyParams{UserID: me.UserID, IdemKey: key, Now: s.storeNow()}); err != nil {
 			return nil, err
 		}
 		if err := q.InsertIdempotency(ctx, rec); err != nil {

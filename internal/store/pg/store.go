@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,7 +21,7 @@ import (
 	dbfiles "github.com/Trysac/l04-ref-api-go-gin/db"
 )
 
-// PoolSize is the pgx pool per replica (sheet §9).
+// PoolSize is the pgx pool per replica (sheet §9) unless the URL sets pool_max_conns.
 const PoolSize = 25
 
 // maxTxAttempts bounds the reruns of a transaction that lost a deadlock or a serialization
@@ -46,7 +47,9 @@ func OpenWithPassword(ctx context.Context, url, password string, tracer ...pgx.Q
 	if password != "" {
 		cfg.ConnConfig.Password = password
 	}
-	cfg.MaxConns = PoolSize
+	if !strings.Contains(url, "pool_max_conns=") {
+		cfg.MaxConns = PoolSize
+	}
 	if len(tracer) > 0 && tracer[0] != nil {
 		cfg.ConnConfig.Tracer = tracer[0]
 	}

@@ -22,6 +22,7 @@
   `OTEL_EXPORTER_OTLP_ENDPOINT`; `OTEL_TRACES_EXPORTER=none` turns it off); compose sets it only
   through `AFORO_OTLP_ENDPOINT` (replicas no longer log a failed export every 5 s).
 - Webhook deliveries are leased with `FOR UPDATE SKIP LOCKED`.
+- `pool_max_conns` in `AFORO_DB_URL` sets the pool size (default 25, kept after measuring, ADR 0012).
 - An event's bookings, a webhook's deliveries and the audit page by keyset (ADR 0011).
 - Bookings on PostgreSQL take a shared lock on their organization and an exclusive lock on their
   event (ADR 0008): about four times the booking throughput of one organization (measured).
@@ -30,6 +31,10 @@
 - `make test-pg`: the Go suite and the docker-tagged tests on a throwaway PostgreSQL.
 
 ### Fixed
+
+- One Idempotency-Key sent to two events at once through two replicas could book both: an
+  unexpired idempotency record is no longer deleted before the insert (E033).
+- The edge sets `Cross-Origin-Resource-Policy: same-origin` (ZAP 90004).
 
 - The compose webhook receiver (profile `full`) exited at start: `receiver.py` has no entry point (E027).
 - Test mode on PostgreSQL no longer reseeds the shared database when a replica restarts (E024).

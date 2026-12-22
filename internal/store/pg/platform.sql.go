@@ -12,16 +12,19 @@ import (
 )
 
 const deleteIdempotency = `-- name: DeleteIdempotency :exec
-DELETE FROM idempotency_records WHERE user_id = $1 AND idem_key = $2
+DELETE FROM idempotency_records WHERE user_id = $1 AND idem_key = $2 AND expires_at <= $3
 `
 
 type DeleteIdempotencyParams struct {
 	UserID  string
 	IdemKey string
+	Now     pgtype.Timestamptz
 }
 
+// Only an expired record is replaced (E033): an unexpired one belongs to a concurrent request
+// with the same key that committed first, and the insert must then fail on the unique key.
 func (q *Queries) DeleteIdempotency(ctx context.Context, arg DeleteIdempotencyParams) error {
-	_, err := q.db.Exec(ctx, deleteIdempotency, arg.UserID, arg.IdemKey)
+	_, err := q.db.Exec(ctx, deleteIdempotency, arg.UserID, arg.IdemKey, arg.Now)
 	return err
 }
 

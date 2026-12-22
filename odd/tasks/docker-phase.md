@@ -33,3 +33,7 @@ Miguel: every vulnerability has to be fixed; the other decisions are delegated. 
 | W3-5 | Keyset pagination where the contract allows it | inline | done (ADR 0011: bookings of an event, deliveries, audit; conformance 379/379) |  |
 | W3-6 | Coverage above 85.0 % with real tests | inline | done (85.5 %, 108 tests) |  |
 | W3-7 | Small fixes found on the way | inline | done (receiver never ran, E027; Redis read-only + snapshots, E031; Jaeger memory, E032; HEALTHCHECKs; `aforo probe`) |  |
+| W3-8 | Re-scan the final images after the HEALTHCHECK rebuild | inline | done (API, edge, PostgreSQL, Redis, receiver 0; Jaeger the same 9 High / 6 Medium / 1 Unknown IDs; `trivy fs` 0) |  |
+| W3-9 | ZAP and `-race` again after the edge swap | inline | done (ZAP 1 Low CORP -> header at the edge -> 0 alerts; `-race` found E033 on PostgreSQL, fixed, clean, replica tests x20) |  |
+| W3-10 | Pool size against `max_connections` | inline | done (25 / 10 / 40 / 48 / 25 measured; no gain, 25 stays, ADR 0012; `pool_max_conns` in the URL) |  |
+| W3-11 | Newer Jaeger release | inline | done (none newer than 2.23.0 on 2026-12-22; residue documented by ID) |  |

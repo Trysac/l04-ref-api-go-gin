@@ -296,6 +296,24 @@ The `LeaseDelivery` waits are gone. Latency moved both ways (p99 higher at 200 a
   100,000-trace memory store and a 256 MiB limit. Now `max_traces=2000` and 512 MiB: peak
   331 MB after the bench and the trace query, no OOM kill, 0 failed exports (E032).
 
+### Closing checks after the edge swap (2026-12-22)
+
+- `go test -race -count=1 ./...` in `golang:1.27.5-trixie` (the build stage image, cgo on): 10/10
+  packages ok on SQLite (135 s). On PostgreSQL (`aforo-l04-postgres:local`, `-p 1 ./internal/api/
+  ./internal/store/...`) the first run failed `TestTwoReplicasEventLocks`: one key sent to two
+  events through two replicas booked both (E033, a real defect from ADR 0008 that the race
+  detector's slowdown exposed; `make test-pg` had passed). Fixed (an unexpired idempotency record
+  is never deleted); re-run: ok (317 s), and `-count=20 -run TestTwoReplicas` ok (291 s); no data race.
+- OWASP ZAP 2.17.1 authenticated API scan against a production-like copy of the stack (HAProxy
+  edge, test mode off, own subnet, no published ports): first 0 High, 0 Medium, 1 Low (90004 CORP
+  header missing, x5) — the same result as wave 2 through Caddy. The edge now sets
+  `Cross-Origin-Resource-Policy: same-origin`; re-run: **0 alerts, 120 rules passed**.
+
+- Pool size (ADR 0012): 25 (current), 10, 40, 48 and 25 again per replica via `pool_max_conns`,
+  `max_connections` 100. At the 800/s target: 784.4/s p99 313.6 ms (25), 723.6/s p99 681.0 ms (10),
+  760.1/s p99 730.2 ms (40), 722.8/s p99 991.0 ms (48), 770.5/s p99 480.4 ms (25 again); 0 failed.
+  Bigger pools raise the sampled lock waits on `GetEventForUpdate` (avg 15 -> 42 -> 62): 25 stays.
+
 ## Teardown
 
 `docker compose --profile full --profile postgres-wiring -f compose.yaml -f compose.lite.yaml -f compose.test.yaml down -v`,
@@ -307,3 +325,7 @@ the wave 2 A/B stack (Caddy, trixie) down with `-v`; this repo's images (`aforo-
 derived `aforo-l04-*:local`) and the old Caddy, Redis and Python base images removed; no container,
 volume or network of the project left. The PostgreSQL trixie and Jaeger 2.11 base images stay: other
 repos' stacks use them. Trivy used the shared `trivy-shared-cache` volume only.
+
+Wave 3 closing checks: the stacks (`l04-ref-api-go-gin`, the ZAP copy `l04zap`) down with `-v`;
+the six `aforo-l04*` images, the `golang:1.27.5-trixie` image pulled for `-race` and the
+`l04-w3-gomod` module cache volume removed; no container, volume, network or image of this repo left.

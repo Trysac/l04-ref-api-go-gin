@@ -76,3 +76,25 @@ when the images were chosen (2026-12-22). Jaeger runs only in the `full` profile
 
 Rebuilding Jaeger from source with patched modules would be a fork of a third-party image, so it
 was not done (the BRIEF allows official images only). Re-scan when Jaeger 2.24 is out.
+
+### Re-scan of the final images (2026-12-22, after the HEALTHCHECK rebuild)
+
+The six images as committed (API `aforo-l04:local` on distroless Debian 13.8, edge, PostgreSQL,
+Redis, Jaeger, receiver) rebuilt from the tree and scanned again with the same Trivy and options:
+0 findings on five of them; Jaeger the same 9 High / 6 Medium / 1 Unknown IDs as the table above
+(identical list). `trivy fs` on the tracked files: 0 vulnerabilities, 0 misconfigurations, 0
+secrets across `go.mod`, the API `Dockerfile` and the five `deploy/*/Dockerfile`s.
+
+Jaeger: no newer official release than 2.23.0 on 2026-12-22 (Docker Hub `jaegertracing/jaeger`:
+`latest` has the 2.23.0 digest `sha256:3823829974cc…`; the GitHub latest release is v2.23.0), so
+the residue above stays, documented by ID: dev-only (`full` profile) and inside Jaeger's own binary.
+
+Rebuilding an official image only to `apk upgrade` its distribution packages is accepted (the
+coordinator's note on ADR 0010): the base stays official and pinned by digest; only the
+distribution's own packages change.
+
+### ZAP after the edge swap (2026-12-22)
+
+ZAP 2.17.1 authenticated API scan through the HAProxy edge: 1 Low (90004, Cross-Origin-Resource-
+Policy missing), fixed at the edge (`same-origin`); re-run 0 alerts, 120 passed. The edge image was
+re-scanned with Trivy after that change: 0 findings.
