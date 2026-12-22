@@ -106,3 +106,8 @@
 - Learned: check a `-race` run on the real database even when the plain suite passes; a slower schedule found a window the normal runs never hit.
 - 10:05/10:15 rules: heavy steps only under the FIFO lock after a thermal-zone reading. In the lock hold the checkpoint branch `wip/wave3-close` was pushed first (pre-push gate running normally), then `make test-pg`, then the commit and push to main; the wip branch was deleted afterwards. Earlier I held the build lock for a few minutes while queued; released it once I noticed, as waiting must not hold a lock.
 - Final image from 6636493 (after E033 and the CORP header): built under the build lock alone (10:45 rule, waited for l08's timed run), then full conformance 379/379 through HAProxy and failover kill/stop with 0 failed, under the FIFO lock; images removed afterwards.
+
+## 2026-12-22 · first `make ci` on Linux
+
+- Clean clone of 713715c on Ubuntu 24.04 (WSL2): `make setup && make ci` green in 236 s, 382 tests, 0 failed, 5 skipped (two-replica tests, they need `AFORO_TEST_DB_URL`). golangci-lint 2.16.0 must be built with Go 1.27.5.
+- No code change needed. Only fix: `__pycache__/` added to `.gitignore` (the Python gate scripts left the tree dirty).

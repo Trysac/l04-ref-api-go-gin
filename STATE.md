@@ -9,7 +9,7 @@ Código completo y verificado en local (make ci verde: 360 pruebas, conformidad 
 
 ## Falta (Miguel)
 
-- [ ] CI en Linux — ejecutar `make setup && make ci` en una máquina Linux — no hay WSL Ubuntu en el PC principal y no se usa Actions
+- [x] CI en Linux — `make setup && make ci` en verde el 2026-12-22 sobre 713715c (clon limpio, Ubuntu 24.04 en WSL2, Go 1.27.5): 382 pruebas, 0 fallos, 5 omitidas (las de dos réplicas, que necesitan PostgreSQL: `AFORO_TEST_DB_URL`; las cubre `make test-pg`, no ejecutado en esta pasada); conformidad rápida 273/273
 - [ ] Revisión independiente pendiente — la lanza la sesión padre; este repo no incluye `docs/review/independent-review-*.md` — la revisión debe venir de un revisor distinto
 - [ ] Preparación de publicación: licencia (MIT o Apache-2.0), reescribir historial o publicar sin historial — ver odd/tasks/public-prep.md P4-P6 — la visibilidad y la licencia son decisión de Miguel (el repo ya es PUBLIC; no se cambió)
 - [ ] Revisar los ADR 0002-0006 marcados revisable-por-miguel — comprobar que cada línea de estado dice accepted o el cambio pedido — son decisiones de Miguel (T10)
