@@ -37,3 +37,4 @@ Miguel: every vulnerability has to be fixed; the other decisions are delegated. 
 | W3-9 | ZAP and `-race` again after the edge swap | inline | done (ZAP 1 Low CORP -> header at the edge -> 0 alerts; `-race` found E033 on PostgreSQL, fixed, clean, replica tests x20) |  |
 | W3-10 | Pool size against `max_connections` | inline | done (25 / 10 / 40 / 48 / 25 measured; no gain, 25 stays, ADR 0012; `pool_max_conns` in the URL) |  |
 | W3-11 | Newer Jaeger release | inline | done (none newer than 2.23.0 on 2026-12-22; residue documented by ID) |  |
+| W3-12 | Full conformance and failover on the final image (after E033 and CORP) | inline | done (379/379 through HAProxy in 413 s; failover kill/stop 0 failed of 40,001 / 40,000) |  |

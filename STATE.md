@@ -25,7 +25,7 @@ none
   - Keyset pages for an event's bookings, deliveries and the audit (ADR 0011); other listings stay on offset pages, bounded or filtered in Go.
   - Found and fixed: the compose receiver never ran (E027), Redis stopped writes on a read-only filesystem (E031), Jaeger's unbounded memory store (E032).
   - Coverage 85.0 % -> 85.5 % (108 tests; new tests for keyset walks under writes, redeliver during an attempt, the dial guard, list filters, expired idempotency keys, the probe and tracing).
-- Closing checks (coordinator, 2026-12-22): final images re-scanned (0 findings except the documented Jaeger IDs; no Jaeger release newer than 2.23.0); ZAP through HAProxy 1 Low CORP -> fixed at the edge, re-run 0 alerts; `-race` on Linux found a real idempotency defect on PostgreSQL (E033), fixed, clean on re-run; pool sizes 10/25/40/48 measured, 25 stays (ADR 0012).
+- Closing checks (coordinator, 2026-12-22): final images re-scanned (0 findings except the documented Jaeger IDs; no Jaeger release newer than 2.23.0); ZAP through HAProxy 1 Low CORP -> fixed at the edge, re-run 0 alerts; `-race` on Linux found a real idempotency defect on PostgreSQL (E033), fixed, clean on re-run; pool sizes 10/25/40/48 measured, 25 stays (ADR 0012). Final image after these fixes (from 6636493): full conformance 379/379 through HAProxy, failover kill/stop 0 failed.
 - Proposed (not started):
   - Booking throughput at saturation: fewer statements inside the booking transaction (the wait is the event row, ADR 0012), not a bigger pool.
   - Members listing by keyset once an organization has thousands of members (needs an `(org_id, created_at, seq)` index on memberships).

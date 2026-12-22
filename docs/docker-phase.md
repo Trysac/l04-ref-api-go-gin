@@ -314,6 +314,17 @@ The `LeaseDelivery` waits are gone. Latency moved both ways (p99 higher at 200 a
   760.1/s p99 730.2 ms (40), 722.8/s p99 991.0 ms (48), 770.5/s p99 480.4 ms (25 again); 0 failed.
   Bigger pools raise the sampled lock waits on `GetEventForUpdate` (avg 15 -> 42 -> 62): 25 stays.
 
+- Final image from `6636493` (after E033 and the CORP header; API `sha256:ef424c1776de`, edge
+  `sha256:2e96bb333f14`), built under the build lock, then run under the FIFO lock (not timed),
+  default profile, HAProxy edge, two replicas on PostgreSQL:
+  - Full conformance through HAProxy: **379/379** in 413 s (acceptance 63, security 148, webhooks 6,
+    race 5, contract 51 in 357 s with 23,879 generated cases, newman 106),
+    `evidence/2026-12-22/conformance-L04.json`. The edge answers `cross-origin-resource-policy: same-origin`.
+  - Failover at 1,000/s for 40 s, api2 killed or stopped at +10 s and started at +25 s: **0 failed**
+    of 40,001 (kill) and 40,000 (stop), p99 6.48 ms in both, slowest request 1 s; api2 healthy
+    1,071 ms / 1,150 ms after its start. Edge cgroup peak 33.6 MB, no OOM kill.
+  - Memory after the runs: edge 19 MiB, api1 32 MiB, api2 19 MiB, PostgreSQL 166 MiB, Redis 7 MiB.
+
 ## Teardown
 
 `docker compose --profile full --profile postgres-wiring -f compose.yaml -f compose.lite.yaml -f compose.test.yaml down -v`,
@@ -329,3 +340,6 @@ repos' stacks use them. Trivy used the shared `trivy-shared-cache` volume only.
 Wave 3 closing checks: the stacks (`l04-ref-api-go-gin`, the ZAP copy `l04zap`) down with `-v`;
 the six `aforo-l04*` images, the `golang:1.27.5-trixie` image pulled for `-race` and the
 `l04-w3-gomod` module cache volume removed; no container, volume, network or image of this repo left.
+
+Final-image run: stack down with `-v`, the four images built for it removed; no container, volume,
+network or image of this repo left.
