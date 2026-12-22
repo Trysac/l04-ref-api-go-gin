@@ -1,6 +1,6 @@
 """Local validation runner (protocol §3.4): runs a target's steps and appends to devlog/ci.jsonl.
 
-Usage: python scripts/run_ci.py <ci|e2e|eval|load|build> [--no-log]
+Usage: python scripts/run_ci.py <ci|e2e|eval|load|pg|build> [--no-log]
 
 Every run, green or red, appends exactly one `devlog.v1` line of type `ci`. Steps run in
 order and stop at the first failure; the failing step name is recorded. Standard library only.
@@ -55,6 +55,8 @@ TARGETS: dict[str, list[Step]] = {
     ],
     "e2e": [BUILD, ("conformance-full", [*PY, "scripts/conformance.py"])],
     "eval": [BUILD, ("acceptance", [*PY, "scripts/conformance.py", "--only", "acceptance"])],
+    # Go suite on PostgreSQL + docker-tagged tests (ADR 0007); needs Docker, so not part of ci.
+    "pg": [("go-tests-on-postgres", [*PY, "scripts/gotest_pg.py"])],
     "load": [BUILD, ("race", [*PY, "scripts/conformance.py", "--only", "race"])],
     "build": [BUILD],
 }

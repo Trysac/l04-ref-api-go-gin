@@ -38,6 +38,11 @@ VALUES (@id, @org_id, @venue_id, @title, @description, @start_at, @end_at, @capa
 -- name: GetEvent :one
 SELECT * FROM events WHERE id = @id;
 
+-- name: GetEventForUpdate :one
+-- GetEvent inside a write transaction (ADR 0008): locks the event row, so booking mutations of
+-- one event serialize (lock order: organization, then event, then its bookings).
+SELECT * FROM events WHERE id = @id FOR UPDATE;
+
 -- name: ListOrgEvents :many
 SELECT * FROM events WHERE org_id = @org_id ORDER BY start_at, seq;
 

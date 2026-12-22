@@ -4,6 +4,7 @@
 - Date: 2026-12-21
 - Deciders: L04 principal engineer (agent), green light from Miguel (wave 2, backlog item 5)
 - Amends: ADR-0006 (wiring), ADR-0001 (behaviour on PostgreSQL)
+- Amended by: ADR-0008 (bookings take a shared organization lock and lock their event; measured ~4× booking throughput of one organization)
 
 ## Context and problem statement
 

@@ -232,6 +232,26 @@ func (q *Queries) GetOrg(ctx context.Context, id string) (Organization, error) {
 	return i, err
 }
 
+const getOrgForShare = `-- name: GetOrgForShare :one
+SELECT seq, id, name, slug, locale, created_at FROM organizations WHERE id = ?1
+`
+
+// Booking mutations read their organization with this (ADR 0008). On SQLite the single writer
+// already serializes them; on PostgreSQL it takes a shared row lock.
+func (q *Queries) GetOrgForShare(ctx context.Context, id string) (Organization, error) {
+	row := q.db.QueryRowContext(ctx, getOrgForShare, id)
+	var i Organization
+	err := row.Scan(
+		&i.Seq,
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Locale,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT seq, id, email, email_lower, display_name, locale, password_hash, created_at FROM users WHERE id = ?1
 `

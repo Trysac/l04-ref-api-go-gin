@@ -142,18 +142,19 @@ func createBooking(s *Server, r *req) (*reply, error) {
 	}
 	defer s.Redis.ReleaseInFlight(context.WithoutCancel(ctx), me.UserID, key)
 	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
-		// member first: on PostgreSQL it locks the organization (ADR 0007), so the record is
-		// re-checked after any concurrent transaction with this key has committed.
-		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
+		// Lock the event first (organization shared, event exclusive on PostgreSQL, ADR 0008), then
+		// re-check the record: a concurrent transaction with this key on this event has committed.
+		// The same key on another event is caught by the unique (user, key) record below.
+		_, me, err := s.bookingMember(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
 			return nil, err
 		}
+		e, eventErr := s.visibleEvent(ctx, q, me, r.g.Param("eventId"))
 		if rep, err := check(q); rep != nil || err != nil {
 			return rep, err
 		}
-		e, err := s.visibleEvent(ctx, q, me, r.g.Param("eventId"))
-		if err != nil {
-			return nil, err
+		if eventErr != nil {
+			return nil, eventErr
 		}
 		rep, perr := s.book(ctx, q, r, st, e, me.UserID, data.int("seats", 1))
 		if perr != nil {
@@ -302,7 +303,7 @@ func getBooking(s *Server, r *req) (*reply, error) {
 func cancelBooking(s *Server, r *req) (*reply, error) {
 	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
-		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
+		_, me, err := s.bookingMember(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
 			return nil, err
 		}
@@ -310,7 +311,7 @@ func cancelBooking(s *Server, r *req) (*reply, error) {
 		if err != nil {
 			return nil, err
 		}
-		e, err := q.GetEvent(ctx, b.EventID)
+		b, e, err := s.lockedBooking(ctx, q, b)
 		if err != nil {
 			return nil, err
 		}
@@ -343,7 +344,7 @@ func cancelBooking(s *Server, r *req) (*reply, error) {
 func checkIn(s *Server, r *req) (*reply, error) {
 	return s.tx(r, func(q store.Queries, st *txState) (*reply, error) {
 		ctx := r.ctx()
-		_, me, err := s.member(ctx, q, r, r.g.Param("orgId"))
+		_, me, err := s.bookingMember(ctx, q, r, r.g.Param("orgId"))
 		if err != nil {
 			return nil, err
 		}
@@ -354,7 +355,7 @@ func checkIn(s *Server, r *req) (*reply, error) {
 		if err := requireRole(me, staffRoles); err != nil {
 			return nil, err
 		}
-		e, err := q.GetEvent(ctx, b.EventID)
+		b, e, err := s.lockedBooking(ctx, q, b)
 		if err != nil {
 			return nil, err
 		}

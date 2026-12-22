@@ -47,10 +47,17 @@ type Querier interface {
 	// of the same delivery do not interleave.
 	GetDeliveryForUpdate(ctx context.Context, id string) (WebhookDelivery, error)
 	GetEvent(ctx context.Context, id string) (Event, error)
+	// GetEvent inside a write transaction (ADR 0008): locks the event row, so booking mutations of
+	// one event serialize (lock order: organization, then event, then its bookings).
+	GetEventForUpdate(ctx context.Context, id string) (Event, error)
 	GetIdempotency(ctx context.Context, arg GetIdempotencyParams) (IdempotencyRecord, error)
 	GetInvitation(ctx context.Context, id string) (Invitation, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error)
 	GetOrg(ctx context.Context, id string) (Organization, error)
+	// Booking mutations (ADR 0008): a shared lock, so bookings of one organization run in parallel
+	// (each locks its event instead) while organization-wide mutations, which take FOR UPDATE above,
+	// still exclude them.
+	GetOrgForShare(ctx context.Context, id string) (Organization, error)
 	// GetOrg inside a write transaction (ADR 0007): locks the organization row, so mutations of one
 	// organization serialize like on the local-lite single writer.
 	GetOrgForUpdate(ctx context.Context, id string) (Organization, error)

@@ -10,7 +10,7 @@ SPEC_REPO ?= $(if $(wildcard ../r1-aforo-spec/.git),../r1-aforo-spec,https://git
 TARGET ?= http://127.0.0.1:20480
 NON_TEST ?= http://127.0.0.1:20481
 
-.PHONY: help setup spec spec-sync generate build up run seed test ci e2e eval load bench conformance report doctor
+.PHONY: help setup spec spec-sync generate build up run seed test test-pg ci e2e eval load bench conformance report doctor
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -39,6 +39,9 @@ seed: ## Reset a running test-mode instance to the seed
 
 test: ## Go tests with the 85 % coverage gate
 	$(PY) scripts/gotest.py
+
+test-pg: ## Go suite on PostgreSQL and the docker-tagged tests (needs Docker; throwaway container)
+	$(PY) scripts/run_ci.py pg
 
 ci: ## Full local validation (logs to devlog/ci.jsonl)
 	$(PY) scripts/run_ci.py ci

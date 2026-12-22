@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	tcpg "github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -23,7 +24,9 @@ func start(t *testing.T) *Store {
 	t.Helper()
 	ctx := context.Background()
 	c, err := tcpg.Run(ctx, PostgresImage, tcpg.WithDatabase("aforo"), tcpg.WithUsername("aforo"),
-		tcpg.WithPassword("aforo"), testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")))
+		tcpg.WithPassword("aforo"), testcontainers.WithWaitStrategy(wait.ForListeningPort("5432/tcp")),
+		// every container gets a memory limit (docker phase rule); compose gives PostgreSQL 512 MiB
+		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) { hc.Memory = 512 << 20 }))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Terminate(ctx) })
 	url, err := c.ConnectionString(ctx, "sslmode=disable")

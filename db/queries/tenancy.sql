@@ -15,6 +15,11 @@ VALUES (@id, @name, @slug, @locale, @created_at);
 -- name: GetOrg :one
 SELECT * FROM organizations WHERE id = @id;
 
+-- name: GetOrgForShare :one
+-- Booking mutations read their organization with this (ADR 0008). On SQLite the single writer
+-- already serializes them; on PostgreSQL it takes a shared row lock.
+SELECT * FROM organizations WHERE id = @id;
+
 -- name: SlugTaken :one
 SELECT EXISTS (SELECT 1 FROM organizations WHERE slug = @slug) AS taken;
 

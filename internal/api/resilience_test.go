@@ -1,10 +1,13 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Trysac/l04-ref-api-go-gin/internal/store"
 )
 
 // With Redis gone, rate limits and in-flight markers fail open: the API keeps answering and
@@ -50,4 +53,22 @@ func TestDatabaseOutageTakesTheInstanceOutOfRotation(t *testing.T) {
 	require.Equal(t, "down", r.str("checks", "store"))
 	e.expect(e.do("GET", e.nw(""), nil, "auth", u), 500)
 	e.expect(e.do("POST", "/api/v1/orgs", map[string]any{"name": "Down", "slug": "down-co"}, "auth", u), 500)
+}
+
+// A replica starting in test mode reseeds a private store, but a shared one only when it is
+// empty (E024): a restart must not wipe what the other replica serves.
+func TestSeedAtStartOnlyForAnEmptySharedStore(t *testing.T) {
+	e := newEnv(t, true)
+	ctx := context.Background()
+	need, err := e.s.needsSeed(ctx, false)
+	require.NoError(t, err)
+	require.True(t, need, "a private store always starts from the seed")
+	need, err = e.s.needsSeed(ctx, true)
+	require.NoError(t, err)
+	require.False(t, need, "a seeded shared store is left alone")
+	require.NoError(t, e.s.Store.Write(ctx, func(q store.Queries) error { return q.ClearAll(ctx) }))
+	need, err = e.s.needsSeed(ctx, true)
+	require.NoError(t, err)
+	require.True(t, need, "an empty shared store is seeded")
+	require.NotNil(t, e.s.Attempts())
 }

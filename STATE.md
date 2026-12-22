@@ -18,13 +18,11 @@ Código completo y verificado en local (make ci verde: 360 pruebas, conformidad 
 none
 
 ## Next step
-- Bigger improvements, proposed (not started):
-  - Finer locks on PostgreSQL: today every mutation locks its organization row (ADR 0007), so one busy tenant serializes its own writes. Lock the event row for booking mutations and the organization only for membership changes, with a deadlock-order rule and a contention bench (k6 POST /bookings with many members of one org) before and after.
-  - Trace SQL and Redis calls (otelpgx, redisotel): Jaeger shows HTTP spans only, so a slow query is invisible.
-  - Run `-tags docker` tests (Testcontainers) in `make ci` when Docker is available, and the Go suite on PostgreSQL (`AFORO_TEST_DB_URL`) as a CI target, so the PostgreSQL path cannot regress silently; today only `vet-docker` compiles it.
+- Done in the wave 2 follow-up (2026-12-21): booking contention sampled and bookings lock their event (ADR 0008, ~4× booking throughput of one organization); `make test-pg` (Go suite + docker-tagged tests on PostgreSQL, 90 s; not in `make ci`, ADR 0008); failover measured (0 failed with stop or kill after E024/E025); Caddy limit set from its measured peak (E026).
+- Proposed (not started, not cheap):
+  - Trace SQL and Redis calls (otelpgx, redisotel): Jaeger shows HTTP spans only, so a slow query is invisible. Also: without `--profile full` the replicas log a failed trace export every 5 s (OTEL endpoint set, Jaeger absent).
   - Keyset pagination instead of offset over the organization's rows (ADR 0006) once per-organization data grows.
-  - Caddy ended the bench at 55 of its 64 MiB: raise its limit (or measure its peak) before longer runs.
-  - Lock-contention sampling (pg_stat_activity / pg_locks under the booking race) — the D6 item left open.
+  - Webhook worker: `LeaseDelivery` was the most frequent lock wait under the booking bench at 200-400/s (both replicas' workers); a `SKIP LOCKED` lease would remove it.
 
 ## Blocks
 | Block | Content | Status | Verify |
@@ -32,4 +30,4 @@ none
 | B1 | Full Aforo contract 1.0.0 in Go / Gin, green on the conformance suite | done (344/344, v1.0.0) | `python scripts/run_ci.py ci && python scripts/run_ci.py e2e` |
 | B2 | Contract 1.1.0 (#7 no-op PATCH, #15 UTC iCal; #16-#18 pinned) | done (350/350, v1.0.1) | `python scripts/run_ci.py ci && python scripts/run_ci.py e2e` |
 | B3 | Contract 2.0.0 (RN-15 uniform invitations, `invite` limit, issue #3) | done (379/379, v1.1.0) | `python scripts/run_ci.py ci && python scripts/run_ci.py e2e` |
-| DP | Docker phase (PostgreSQL, Redis, replicas, image, ZAP, -race, bench) | done (wave 2 2026-12-21: two replicas on PostgreSQL, 379/379; lock-contention sampling open) | `odd/tasks/docker-phase.md` |
+| DP | Docker phase (PostgreSQL, Redis, replicas, image, ZAP, -race, bench) | done (wave 2 2026-12-21: two replicas on PostgreSQL, 379/379; contention sampled, ADR 0008; failover measured) | `odd/tasks/docker-phase.md` |

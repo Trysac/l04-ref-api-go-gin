@@ -1,3 +1,26 @@
 #!/bin/sh
-# Local gate (protocol 3.4): make ci, skipped only when it already validated this code.
-exec python scripts/prepush.py
+# Local gate (protocol 3.4): make ci before any push.
+# A push whose commits only touch devlog/ (the ci.jsonl line the previous gate run appended)
+# carries no code to validate: running the gate again would append another line after the push
+# and leave the tree dirty forever (E023, same rule as l18 E015 and 15-veta E036). Git passes
+# "<local ref> <local sha> <remote ref> <remote sha>" per line on stdin. When unsure (a new remote
+# branch, a remote sha unknown here, nothing on stdin), the gate runs.
+zero=0000000000000000000000000000000000000000
+gate() { exec python scripts/prepush.py; }
+pushed=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$local_ref" ] && continue
+  [ "$local_sha" = "$zero" ] && continue # deleting a remote ref pushes no code
+  pushed=1
+  [ "$remote_sha" = "$zero" ] && gate
+  changed=$(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null) || gate
+  [ -z "$changed" ] && continue
+  if printf '%s\n' "$changed" | grep -qv '^devlog/'; then
+    gate
+  fi
+done
+if [ "$pushed" = 1 ]; then
+  echo "pre-push: the pushed commits only touch devlog/; the gate already ran for this code"
+  exit 0
+fi
+gate

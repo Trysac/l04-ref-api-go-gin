@@ -20,6 +20,12 @@ SELECT * FROM organizations WHERE id = @id;
 -- organization serialize like on the local-lite single writer.
 SELECT * FROM organizations WHERE id = @id FOR UPDATE;
 
+-- name: GetOrgForShare :one
+-- Booking mutations (ADR 0008): a shared lock, so bookings of one organization run in parallel
+-- (each locks its event instead) while organization-wide mutations, which take FOR UPDATE above,
+-- still exclude them.
+SELECT * FROM organizations WHERE id = @id FOR SHARE;
+
 -- name: SlugTaken :one
 SELECT EXISTS (SELECT 1 FROM organizations WHERE slug = @slug) AS taken;
 

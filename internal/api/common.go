@@ -70,6 +70,30 @@ func (s *Server) member(ctx context.Context, q store.Queries, r *req, orgID stri
 	return org, me, notFoundIf(err)
 }
 
+// bookingMember is member for booking mutations (ADR 0008): on PostgreSQL it takes a shared lock
+// on the organization, so bookings of different events run in parallel; each then locks its
+// event (GetEvent inside a write transaction). Organization-wide mutations use member, whose
+// exclusive lock still waits for them.
+func (s *Server) bookingMember(ctx context.Context, q store.Queries, r *req, orgID string) (db.Organization, db.GetMembershipRow, error) {
+	org, err := q.GetOrgForShare(ctx, orgID)
+	if err != nil {
+		return org, db.GetMembershipRow{}, notFoundIf(err)
+	}
+	me, err := q.GetMembership(ctx, db.GetMembershipParams{OrgID: orgID, UserID: r.userID})
+	return org, me, notFoundIf(err)
+}
+
+// lockedBooking re-reads a booking after its event is locked (ADR 0008): the first read may
+// predate a concurrent cancel or check-in that committed while this transaction waited.
+func (s *Server) lockedBooking(ctx context.Context, q store.Queries, b db.Booking) (db.Booking, db.Event, error) {
+	e, err := q.GetEvent(ctx, b.EventID)
+	if err != nil {
+		return b, e, err
+	}
+	b, err = q.GetBooking(ctx, b.ID)
+	return b, e, err
+}
+
 func requireRole(me db.GetMembershipRow, roles []string) error {
 	if !slices.Contains(roles, me.Role) {
 		return errForbidden()

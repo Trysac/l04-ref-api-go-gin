@@ -233,6 +233,27 @@ func (q *Queries) GetOrg(ctx context.Context, id string) (Organization, error) {
 	return i, err
 }
 
+const getOrgForShare = `-- name: GetOrgForShare :one
+SELECT seq, id, name, slug, locale, created_at FROM organizations WHERE id = $1 FOR SHARE
+`
+
+// Booking mutations (ADR 0008): a shared lock, so bookings of one organization run in parallel
+// (each locks its event instead) while organization-wide mutations, which take FOR UPDATE above,
+// still exclude them.
+func (q *Queries) GetOrgForShare(ctx context.Context, id string) (Organization, error) {
+	row := q.db.QueryRow(ctx, getOrgForShare, id)
+	var i Organization
+	err := row.Scan(
+		&i.Seq,
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Locale,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getOrgForUpdate = `-- name: GetOrgForUpdate :one
 SELECT seq, id, name, slug, locale, created_at FROM organizations WHERE id = $1 FOR UPDATE
 `

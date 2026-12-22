@@ -75,7 +75,8 @@ Por qué esto y no `SELECT … FOR UPDATE` (lo que eligió L01): [ADR 0001](docs
 [0004](docs/adr/0004-hand-written-handlers.md) handlers escritos a mano por la precedencia de errores ·
 [0005](docs/adr/0005-toolchain-and-operations.md) versiones, operación y fase Docker ·
 [0006](docs/adr/0006-local-lite-to-postgres-mapping.md) correspondencia entre el modo local y PostgreSQL ·
-[0007](docs/adr/0007-one-store-port-two-backends.md) un puerto de persistencia con SQLite y PostgreSQL; cada mutación bloquea su organización.
+[0007](docs/adr/0007-one-store-port-two-backends.md) un puerto de persistencia con SQLite y PostgreSQL; cada mutación bloquea su organización ·
+[0008](docs/adr/0008-bookings-lock-their-event.md) las reservas bloquean su evento, no su organización (medido).
 
 Qué prueban hoy las carreras: en local cada mutación pasa por el escritor único de SQLite, así que
 prueban que los casos de uso se mantienen exactos bajo tráfico HTTP concurrente; el `UPDATE`
@@ -94,7 +95,8 @@ independientes están en [`docs/reviews/`](docs/reviews/).
 
 - El modo local corre sobre SQLite con un solo escritor; PostgreSQL (`AFORO_DB_URL=postgres://…`),
   Redis 8 y las dos réplicas necesitan Docker (`compose.yaml`, `docs/docker-phase.md`). En
-  PostgreSQL cada mutación bloquea la fila de su organización (ADR 0007).
+  PostgreSQL las reservas bloquean su evento y las mutaciones de toda la organización su fila
+  (ADR 0007, 0008); `make test-pg` corre la suite Go allí (no forma parte de `make ci`).
 - `go test -race` necesita cgo, que este Windows no tiene; corre en la imagen Linux fijada de golang.
 - Sin despliegue público: la API es una demo local (ficha R1).
 

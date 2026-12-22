@@ -9,7 +9,18 @@
   advisory lock; the two-replica `compose.yaml` stack runs (full conformance 379/379 through Caddy).
 - `AFORO_TEST_DB_URL` runs the Go suite on PostgreSQL; two-replica tests (`replicas_test.go`).
 
+### Changed
+
+- Bookings on PostgreSQL take a shared lock on their organization and an exclusive lock on their
+  event (ADR 0008): about four times the booking throughput of one organization (measured).
+- Caddy: passive health checks and GET/HEAD retry on the other replica (a killed replica no longer
+  gives 502s); memory limit 192 MiB from its measured peak.
+- `make test-pg`: the Go suite and the docker-tagged tests on a throwaway PostgreSQL.
+
 ### Fixed
+
+- Test mode on PostgreSQL no longer reseeds the shared database when a replica restarts (E024).
+- The pre-push hook skips the gate for pushes that only touch devlog/ (E023).
 
 - Two replicas on one database: mutations lock their organization row, refresh-token rotation and
   webhook attempt records lock their row; a concurrent cancel no longer applies twice.

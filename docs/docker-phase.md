@@ -154,10 +154,52 @@ pool with a test-wide counter, so each member stays far under its 120/min quota:
 Highest rate with p99 < 250 ms on the 200-only path: about 2,950/s (p99 52 ms); at a 4,000/s
 target the laptop tops out near 2,700/s. k6, Caddy, both replicas, PostgreSQL and Redis share one
 laptop, so the top rows measure the laptop as much as the service. Memory after the series: api1
-63 MiB, api2 83 MiB, PostgreSQL 199 MiB, Redis 12 MiB, Caddy 55 MiB of its 64 MiB limit (the
-closest to its cap; raise it before a longer or faster run). Two earlier series were discarded: one ran all rates on one pool
+63 MiB, api2 83 MiB, PostgreSQL 199 MiB, Redis 12 MiB, Caddy 55 MiB of its then 64 MiB limit (raised to
+192 MiB below, E026). Two earlier series were discarded: one ran all rates on one pool
 (members carried quota from run to run), and one picked tokens with a per-VU counter that
 overlapped between VUs and pushed some members over the quota (2,406 × 429 at 3,000/s, E022).
+
+### Follow-up (2026-12-21, evening): contention, failover, Caddy memory, PostgreSQL tests
+
+**Booking contention (D6 lock sampling).** `bench/k6-book.js`: one organization, 20 published
+events, 2,000 members, every request a real booking (201, 0 failed in every run), 20 s per rate;
+`pg_stat_activity` and `pg_locks` sampled every 100 ms. With every mutation locking its
+organization (ADR 0007) bookings of one organization topped out near 160/s, with ~40 of the 50
+pooled connections queued on `GetOrgForUpdate` (`tuple:organizations`). Bookings now take a shared
+organization lock and lock their event (ADR 0008):
+
+| Target | Before: achieved / p50 / p99 | After: achieved / p50 / p99 | Waiting on a lock, before → after (avg) |
+|---|---|---|---|
+| 100/s | 93/s / 8.8 ms / 17 ms | 90/s / 11 ms / 21 ms | 0.01 → 0 |
+| 200/s | 159/s / 861 ms / 1.83 s | 169/s / 15 ms / 30 ms | 40.6 → 0.12 |
+| 400/s | 122/s / 2.45 s / 5.93 s | 354/s / 15 ms / 60 ms | 38.8 → 0.11 |
+| 800/s | 161/s / 2.22 s / 4.04 s | 658/s / 270 ms / 609 ms | 40.2 → 13.6 (on `GetEventForUpdate`) |
+
+**Failover.** k6 at 1,000/s for 40 s over the member pool (200 expected), api2 taken down at
++10 s and started at +25 s:
+
+| Run | Caddy | Failed | Notes |
+|---|---|---|---|
+| `docker stop` (graceful) | health 2 s | 8,835 × 401 + 1 × 404 after the restart | the restarted replica reseeded the shared database (E024) |
+| `docker stop` | after E024 | 0 of 39,686 | stop drains in 7.4 s; api2 ready 1.5 s after start |
+| `docker kill` | health 2 s | 198 × 502 within ~1 s, then 0 | routed to the dead replica until the next probe (E025) |
+| `docker kill` | + passive health, GET/HEAD retry | 0 of 39,936 | |
+| `docker stop` | + passive health, GET/HEAD retry | 0 of 40,001 | stop 5.2 s; api2 ready 1.2 s after start |
+
+**Caddy memory.** With its 64 MiB limit the cgroup peak reached the cap (67.3 MB) at 3,000-4,000/s.
+Measured again with a 256 MiB limit: 56 MiB idle, 97 MiB after 3,000/s, 126 MiB after a 4,000/s
+target (3,192/s achieved, p99 266 ms; the laptop was also running another agent's stack). The
+limit is now 192 MiB (E026).
+
+**PostgreSQL tests.** `make test-pg` starts a throwaway PostgreSQL (pinned image, 512 MiB, random
+password, removed at the end), runs the `docker`-tagged adapter tests (Testcontainers, 512 MiB,
+reaper off) and the whole Go suite with `AFORO_TEST_DB_URL`: green in 90 s. Not in `make ci`
+(1.6 min, no Docker needed): reasons in ADR 0008.
+
+**Full conformance after these changes**, through Caddy against the two replicas on PostgreSQL
+(event locks, E024/E025 fixes, Caddy 128 MiB at the time): **379/379** in 411 s (acceptance 63,
+security 148, webhooks 6, race 5 incl. RACE-01 with 300 clients, contract 51, newman 106). Memory
+after the run: api1 81 MiB, api2 68 MiB, PostgreSQL 207 MiB, Redis 4 MiB, Caddy 20 MiB (peak 29 MiB).
 
 ## Teardown
 

@@ -100,6 +100,7 @@ Why this and not `SELECT … FOR UPDATE` (L01's choice): [ADR 0001](docs/adr/000
 | [0005](docs/adr/0005-toolchain-and-operations.md) | Versions, operations defaults, what waits for Docker |
 | [0006](docs/adr/0006-local-lite-to-postgres-mapping.md) | How local-lite maps to PostgreSQL, and what each test proves |
 | [0007](docs/adr/0007-one-store-port-two-backends.md) | One store port, SQLite and PostgreSQL behind it; mutations lock their organization |
+| [0008](docs/adr/0008-bookings-lock-their-event.md) | Bookings lock their event, not their organization (measured) |
 
 ## How it was built
 
@@ -113,8 +114,8 @@ see [`docs/development-report.md`](docs/development-report.md). Independent agen
 
 - Local-lite runs on SQLite with one writer; PostgreSQL (`AFORO_DB_URL=postgres://…`), Redis 8 and
   the two-replica stack need Docker (`compose.yaml`, [`docs/docker-phase.md`](docs/docker-phase.md)).
-  On PostgreSQL every mutation locks its organization row (ADR 0007), so one tenant's writes
-  serialize.
+  On PostgreSQL bookings lock their event and organization-wide mutations their organization
+  (ADR 0007, 0008); `make test-pg` runs the Go suite there (not part of `make ci`).
 - `go test -race` needs cgo, which this Windows setup lacks; it runs in the pinned Linux golang
   image (docs/docker-phase.md).
 - No public deployment: the API is a local demo (R1 sheet).

@@ -211,7 +211,13 @@ func (p Port) GetDelivery(ctx context.Context, a1 string) (db.WebhookDelivery, e
 
 // GetEvent implements db.Querier.
 func (p Port) GetEvent(ctx context.Context, a1 string) (db.Event, error) {
-	r, err := p.q.GetEvent(ctx, a1)
+	var r Event
+	var err error
+	if p.tx {
+		r, err = p.q.GetEventForUpdate(ctx, a1)
+	} else {
+		r, err = p.q.GetEvent(ctx, a1)
+	}
 	if err != nil {
 		var zero db.Event
 		return zero, portErr(err)
@@ -258,6 +264,16 @@ func (p Port) GetOrg(ctx context.Context, a1 string) (db.Organization, error) {
 	} else {
 		r, err = p.q.GetOrg(ctx, a1)
 	}
+	if err != nil {
+		var zero db.Organization
+		return zero, portErr(err)
+	}
+	return fromPGOrganization(r), nil
+}
+
+// GetOrgForShare implements db.Querier.
+func (p Port) GetOrgForShare(ctx context.Context, a1 string) (db.Organization, error) {
+	r, err := p.q.GetOrgForShare(ctx, a1)
 	if err != nil {
 		var zero db.Organization
 		return zero, portErr(err)

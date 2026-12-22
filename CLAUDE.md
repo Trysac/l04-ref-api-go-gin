@@ -18,6 +18,9 @@ inside `done`. No secrets or client data in these files.
   PostgreSQL through the same store port (ADR 0007); `AFORO_TEST_DB_URL=postgres://…` runs the Go
   suite (and the two-replica tests) on it. Keep every use case on the port (`store.Queries`), and
   after changing a query run `sqlc generate` and `go generate ./internal/store/pg/`.
+  `make test-pg` (Docker, ~90 s) runs that suite and the `docker`-tagged tests on a throwaway
+  PostgreSQL; run it before pushing a change to SQL, the store, transactions or locking (it is
+  not part of `ci`, which must work without Docker — ADR 0008).
 - Validation is local: `python scripts/run_ci.py ci` (pre-push runs it); `e2e` before merging.
 - Commits: repo-local identity (Miguel, GitHub noreply address); no co-author trailers.
 - Every session, error and validation goes to `devlog/` (schema `devlog.v1`).

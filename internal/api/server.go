@@ -106,11 +106,38 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	s := &Server{Deps: d, cat: cat, val: val, signer: signer, seed: seed, seedHash: seedHash, openapi: openapi}
 	s.metrics = newMetrics(s)
 	if d.Settings.TestMode {
-		if err := s.resetAll(ctx); err != nil {
+		if err := s.seedAtStart(ctx); err != nil {
 			return nil, fmt.Errorf("seed: %w", err)
 		}
 	}
 	return s, nil
+}
+
+// seedAtStart loads the seed when test mode starts. A PostgreSQL store is shared by the replicas:
+// one that restarts must not wipe the data the other is serving (E024), so it seeds only an empty
+// database; POST /__test__/reset still reseeds on demand.
+func (s *Server) seedAtStart(ctx context.Context) error {
+	need, err := s.needsSeed(ctx, s.Store.Engine() == "postgres")
+	if err != nil || !need {
+		return err
+	}
+	return s.resetAll(ctx)
+}
+
+// needsSeed: a private store always starts from the seed; a shared one only when it is empty.
+func (s *Server) needsSeed(ctx context.Context, shared bool) (bool, error) {
+	if !shared {
+		return true, nil
+	}
+	counts, err := s.Store.R.Counts(ctx)
+	if err != nil {
+		return false, err
+	}
+	if counts.Organizations > 0 {
+		slog.Info("test mode: shared database already seeded; not resetting it")
+		return false, nil
+	}
+	return true, nil
 }
 
 func (s *Server) now() time.Time { return s.Clock.Now() }

@@ -12,6 +12,14 @@
 		health_interval 2s
 		health_timeout 1s
 		lb_try_duration 3s
+		# A killed replica (no graceful drain) gave 198 × 502 in ~1 s before the next probe: one
+		# failed request now takes it out for 10 s, and a failed GET/HEAD is retried on the other
+		# replica (they are idempotent; writes are not retried by the edge). docs/docker-phase.md
+		fail_duration 10s
+		max_fails 1
+		lb_retry_match {
+			method GET HEAD
+		}
 	}
 	header {
 		X-Content-Type-Options "nosniff"

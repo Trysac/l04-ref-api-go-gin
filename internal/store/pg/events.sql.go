@@ -146,6 +146,37 @@ func (q *Queries) GetEvent(ctx context.Context, id string) (Event, error) {
 	return i, err
 }
 
+const getEventForUpdate = `-- name: GetEventForUpdate :one
+SELECT seq, id, org_id, venue_id, title, description, start_at, end_at, capacity, waitlist_enabled, cancellation_window_minutes, status, seats_taken, waitlist_taken, version, created_at, updated_at FROM events WHERE id = $1 FOR UPDATE
+`
+
+// GetEvent inside a write transaction (ADR 0008): locks the event row, so booking mutations of
+// one event serialize (lock order: organization, then event, then its bookings).
+func (q *Queries) GetEventForUpdate(ctx context.Context, id string) (Event, error) {
+	row := q.db.QueryRow(ctx, getEventForUpdate, id)
+	var i Event
+	err := row.Scan(
+		&i.Seq,
+		&i.ID,
+		&i.OrgID,
+		&i.VenueID,
+		&i.Title,
+		&i.Description,
+		&i.StartAt,
+		&i.EndAt,
+		&i.Capacity,
+		&i.WaitlistEnabled,
+		&i.CancellationWindowMinutes,
+		&i.Status,
+		&i.SeatsTaken,
+		&i.WaitlistTaken,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listOrgEvents = `-- name: ListOrgEvents :many
 SELECT seq, id, org_id, venue_id, title, description, start_at, end_at, capacity, waitlist_enabled, cancellation_window_minutes, status, seats_taken, waitlist_taken, version, created_at, updated_at FROM events WHERE org_id = $1 ORDER BY start_at, seq
 `

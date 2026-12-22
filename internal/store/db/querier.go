@@ -42,6 +42,9 @@ type Querier interface {
 	GetInvitation(ctx context.Context, id string) (Invitation, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error)
 	GetOrg(ctx context.Context, id string) (Organization, error)
+	// Booking mutations read their organization with this (ADR 0008). On SQLite the single writer
+	// already serializes them; on PostgreSQL it takes a shared row lock.
+	GetOrgForShare(ctx context.Context, id string) (Organization, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserByEmail(ctx context.Context, emailLower string) (User, error)
