@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-> **Repos relacionados.** El contrato y su suite de conformidad viven en [r1-aforo-spec](https://github.com/Trysac/r1-aforo-spec),
-> que lista las demás implementaciones de Aforo. Esos repos están pendientes de publicar: sus enlaces
-> pueden dar 404 hasta que sean públicos.
+> **El contrato aún no es público.** Vive con su suite de conformidad en `r1-aforo-spec`, por ahora un repositorio
+> privado: sus enlaces dan 404, y los comandos que lo descargan (`make setup`, los perfiles de conformidad) solo
+> le funcionan al dueño. Los resultados de abajo salen de corridas locales, con su evidencia en este repositorio.
 
 Una API de reservas para eventos con cupo (charlas, talleres, salas) que nunca vende una plaza
 que no tiene. Implementa el [contrato común Aforo 2.0.0](https://github.com/Trysac/r1-aforo-spec)
@@ -17,7 +17,7 @@ cada reserva, SQL tipado con sqlc y Redis para el límite de tasa compartido ent
 | Perfil | Resultado | Evidencia |
 |---|---|---|
 | Completo (aceptación, seguridad, webhooks, carrera con 300 clientes sobre 50 plazas, Schemathesis con 500 ejemplos por operación, Newman) | **379 / 379** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
-| Rápido (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
+| Rápido (`make ci`) | 273 / 273 | `devlog/ci.jsonl` |
 | Pruebas propias | Pruebas unitarias y de integración en Go, carrera propia con 500 goroutines, fuzzing, ≥ 85 % de líneas | `make test` |
 
 El 2026-12-21 el perfil completo también pasó **379/379 a través de Caddy contra dos réplicas sobre

@@ -2,9 +2,9 @@
 
 [Español](README.es.md)
 
-> **Related repositories.** The contract and its conformance suite live in [r1-aforo-spec](https://github.com/Trysac/r1-aforo-spec),
-> which lists the other Aforo implementations. Those repositories are pending publication: links to
-> them may return 404 until they are public.
+> **The contract is not public yet.** It lives with its conformance suite in `r1-aforo-spec`, a private
+> repository for now: links to it return 404, and the commands that download it (`make setup`, the conformance
+> profiles) only work for its owner. The results below come from local runs, with their evidence in this repository.
 
 ![conformance](https://img.shields.io/badge/aforo%20conformance-379%2F379-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-brightgreen)
@@ -22,7 +22,7 @@ every booking, typed SQL with sqlc, and Redis for rate limits shared by replicas
 | Profile | Result | Evidence |
 |---|---|---|
 | Full (acceptance, security, webhooks, race with 300 clients on 50 seats, Schemathesis with 500 examples per operation, Newman) | **379 / 379** | [`evidence/2026-11-21/conformance-L04.json`](evidence/2026-11-21/conformance-L04.json) |
-| Fast (`make ci`) | 246 / 246 | `devlog/ci.jsonl` |
+| Fast (`make ci`) | 273 / 273 | `devlog/ci.jsonl` |
 | Own tests | Go unit and integration tests, own race with 500 goroutines, fuzzing, ≥ 85 % lines | `make test` |
 
 What the races prove today: locally every mutation runs on SQLite's single writer, so they prove the
